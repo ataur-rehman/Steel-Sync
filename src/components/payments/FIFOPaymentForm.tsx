@@ -17,6 +17,7 @@ declare global {
             getPaymentChannels: () => Promise<any[]>;
             recordPaymentWithFIFOAllocation: (paymentData: any) => Promise<any>;
             giveMoneyToCustomer: (paymentData: any) => Promise<any>;
+            addBalanceAdjustment: (adjustmentData: any) => Promise<any>;
         };
     }
 }
@@ -59,12 +60,15 @@ const FIFOPaymentForm: React.FC<FIFOPaymentFormProps> = ({
     onPaymentSuccess
 }) => {
     // State management
-    const [activeTab, setActiveTab] = useState<'receive' | 'give'>('receive');
+    const [activeTab, setActiveTab] = useState<'receive' | 'give' | 'adjust'>('receive');
     const [amount, setAmount] = useState<string>('');
     const [paymentChannelId, setPaymentChannelId] = useState<number | undefined>();
     const [reference, setReference] = useState<string>('');
     const [notes, setNotes] = useState<string>('');
     const [loading, setLoading] = useState(false);
+
+    // Balance adjustment specific state
+    const [adjustmentType, setAdjustmentType] = useState<'debit' | 'credit'>('debit');
 
     // Data state
     const [pendingInvoices, setPendingInvoices] = useState<PendingInvoice[]>([]);
@@ -297,6 +301,61 @@ const FIFOPaymentForm: React.FC<FIFOPaymentFormProps> = ({
         return pendingInvoices.reduce((sum, invoice) => sum + (invoice.remaining_balance || 0), 0);
     };
 
+    const handleBalanceAdjustmentSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+
+        if (!amount || parseFloat(amount) <= 0) {
+            toast.error('Please enter a valid adjustment amount');
+            return;
+        }
+
+        setLoading(true);
+
+        try {
+            const adjustmentAmount = parseFloat(amount);
+            const selectedChannel = paymentChannels.find(c => c.id === paymentChannelId);
+
+            const adjustmentData = {
+                customer_id: customerId,
+                amount: adjustmentAmount,
+                adjustment_type: adjustmentType,
+                payment_method: selectedChannel?.type?.toLowerCase() || 'adjustment',
+                payment_channel_id: paymentChannelId || undefined,
+                payment_channel_name: selectedChannel?.name || 'Balance Adjustment',
+                reference: reference.trim() || `ADJ-${Date.now()}`,
+                notes: notes.trim() || `${adjustmentType.toUpperCase()} adjustment`,
+                created_by: 'balance_adjustment_form'
+            };
+
+            console.log('🔧 Submitting balance adjustment:', adjustmentData);
+
+            const result = await window.db.addBalanceAdjustment(adjustmentData);
+
+            console.log('✅ Balance adjustment completed successfully:', result);
+
+            const actionText = adjustmentType === 'debit' ? 'increased' : 'decreased';
+            const balanceText = adjustmentType === 'debit' ? 'owes more' : 'owes less';
+
+            toast.success(
+                `Balance ${actionText} by Rs. ${adjustmentAmount.toFixed(2)} for ${customerName}. Customer now ${balanceText}.`
+            );
+
+            onPaymentSuccess(result);
+
+            // Reset form state for next use
+            setAmount('');
+            setAdjustmentType('debit');
+
+            handleClose();
+
+        } catch (error) {
+            console.error('❌ Balance adjustment failed:', error);
+            toast.error(`Balance adjustment failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        } finally {
+            setLoading(false);
+        }
+    };
+
     if (!isOpen) return null;
 
     return (
@@ -371,6 +430,16 @@ const FIFOPaymentForm: React.FC<FIFOPaymentFormProps> = ({
                                 }`}
                         >
                             💸 Give Money to Customer
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('adjust')}
+                            className={`whitespace-nowrap pb-2 px-1 border-b-2 font-medium text-sm ${activeTab === 'adjust'
+                                ? 'border-blue-500 text-blue-600'
+                                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                                }`}
+                        >
+                            ⚖️ Balance Adjustment
                         </button>
                     </div>
                 </div>
@@ -554,6 +623,89 @@ const FIFOPaymentForm: React.FC<FIFOPaymentFormProps> = ({
                                     <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3">
                                         <p className="text-sm text-yellow-700">
                                             ⚠️ Customer has no credit balance. They owe Rs. {customerBalance.toFixed(2)} to the business.
+                                        </p>
+                                    </div>
+                                )}
+                            </form>
+                        )}
+
+                        {/* BALANCE ADJUSTMENT TAB */}
+                        {activeTab === 'adjust' && (
+                            <form onSubmit={handleBalanceAdjustmentSubmit} className="space-y-3 sm:space-y-4">
+                                <div className="bg-purple-50 border border-purple-200 rounded-lg p-3">
+                                    <h3 className="text-sm font-medium text-purple-800 mb-2">⚖️ Balance Adjustment</h3>
+                                    <p className="text-xs text-purple-600">
+                                        Add debit or credit entry for transferring balance from manual to software.
+                                    </p>
+                                </div>
+
+                                {/* Adjustment Type */}
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                                        Adjustment Type <span className="text-red-500">*</span>
+                                    </label>
+                                    <select
+                                        value={adjustmentType}
+                                        onChange={(e) => setAdjustmentType(e.target.value as 'debit' | 'credit')}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-purple-500 focus:border-purple-500"
+                                        required
+                                    >
+                                        <option value="debit">Debit (Increase Balance - Customer Owes More)</option>
+                                        <option value="credit">Credit (Decrease Balance - Customer Owes Less)</option>
+                                    </select>
+                                </div>
+
+                                {/* Amount Input */}
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                                        Amount <span className="text-red-500">*</span>
+                                    </label>
+                                    <input
+                                        type="number"
+                                        value={amount}
+                                        onChange={(e) => setAmount(e.target.value)}
+                                        placeholder="Enter adjustment amount"
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-purple-500 focus:border-purple-500"
+                                        step="0.01"
+                                        min="0"
+                                        required
+                                    />
+                                </div>
+
+                                {/* Submit Button */}
+                                <button
+                                    type="submit"
+                                    disabled={loading || !amount}
+                                    className={`w-full flex items-center justify-center px-4 py-2 rounded-lg text-sm font-medium transition-colors ${loading || !amount
+                                        ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                                        : 'bg-purple-600 text-white hover:bg-purple-700'
+                                        }`}
+                                >
+                                    {loading ? (
+                                        <>
+                                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                                            <span>Processing...</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <span>⚖️</span>
+                                            <span>Add Balance Adjustment</span>
+                                        </>
+                                    )}
+                                </button>
+
+                                {/* Info boxes */}
+                                {adjustmentType === 'debit' && amount && (
+                                    <div className="bg-orange-50 border border-orange-200 rounded-lg p-3">
+                                        <p className="text-sm text-orange-700">
+                                            ℹ️ This will add Rs. {parseFloat(amount).toFixed(2)} to customer's balance (they will owe more).
+                                        </p>
+                                    </div>
+                                )}
+                                {adjustmentType === 'credit' && amount && (
+                                    <div className="bg-green-50 border border-green-200 rounded-lg p-3">
+                                        <p className="text-sm text-green-700">
+                                            ℹ️ This will reduce Rs. {parseFloat(amount).toFixed(2)} from customer's balance (they will owe less).
                                         </p>
                                     </div>
                                 )}
@@ -762,6 +914,84 @@ const FIFOPaymentForm: React.FC<FIFOPaymentFormProps> = ({
                                                 </ul>
                                             </div>
                                         )}
+                                    </div>
+                                )}
+                            </>
+                        )}
+
+                        {/* BALANCE ADJUSTMENT PREVIEW */}
+                        {activeTab === 'adjust' && (
+                            <>
+                                <h3 className="text-sm sm:text-lg font-semibold text-gray-800 mb-3 sm:mb-4 flex items-center">
+                                    <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 mr-2 flex-shrink-0" />
+                                    <span className="truncate">Adjustment Preview</span>
+                                </h3>
+
+                                {!amount || parseFloat(amount) <= 0 ? (
+                                    <div className="text-center py-8 sm:py-12">
+                                        <AlertCircle className="w-8 h-8 sm:w-12 sm:h-12 text-gray-400 mx-auto mb-3" />
+                                        <p className="text-gray-600 text-sm">Enter amount to see adjustment preview</p>
+                                        <p className="text-xs sm:text-sm text-gray-500">Balance adjustment for manual to software migration</p>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-3 sm:space-y-4">
+                                        {/* Summary */}
+                                        <div className="bg-white p-3 sm:p-4 rounded-lg border">
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-4 text-xs sm:text-sm">
+                                                <div className="flex justify-between sm:block">
+                                                    <span className="text-gray-600">Customer:</span>
+                                                    <span className="font-medium sm:ml-2">{customerName}</span>
+                                                </div>
+                                                <div className="flex justify-between sm:block">
+                                                    <span className="text-gray-600">Current Balance:</span>
+                                                    <span className="font-medium sm:ml-2">
+                                                        Rs. {customerBalance.toFixed(2)}
+                                                        {customerBalance >= 0 ? ' (Customer owes)' : ' (Customer credit)'}
+                                                    </span>
+                                                </div>
+                                                <div className="flex justify-between sm:block">
+                                                    <span className="text-gray-600">Adjustment Type:</span>
+                                                    <span className={`font-medium sm:ml-2 ${adjustmentType === 'debit' ? 'text-orange-600' : 'text-green-600'}`}>
+                                                        {adjustmentType === 'debit' ? 'Debit (Increase Balance)' : 'Credit (Decrease Balance)'}
+                                                    </span>
+                                                </div>
+                                                <div className="flex justify-between sm:block">
+                                                    <span className="text-gray-600">Adjustment Amount:</span>
+                                                    <span className={`font-medium sm:ml-2 ${adjustmentType === 'debit' ? 'text-orange-600' : 'text-green-600'}`}>
+                                                        Rs. {parseFloat(amount).toFixed(2)}
+                                                    </span>
+                                                </div>
+                                                <div className="flex justify-between sm:block col-span-1 sm:col-span-2">
+                                                    <span className="text-gray-600">New Balance:</span>
+                                                    <span className="font-medium sm:ml-2 text-blue-600">
+                                                        Rs. {(adjustmentType === 'debit'
+                                                            ? customerBalance + parseFloat(amount)
+                                                            : customerBalance - parseFloat(amount)
+                                                        ).toFixed(2)}
+                                                        {(adjustmentType === 'debit'
+                                                            ? customerBalance + parseFloat(amount)
+                                                            : customerBalance - parseFloat(amount)
+                                                        ) >= 0 ? ' (Customer owes)' : ' (Customer credit)'}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* Information */}
+                                        <div className="bg-purple-50 border border-purple-200 rounded-lg p-3">
+                                            <div className="flex items-start space-x-2">
+                                                <div className="flex-shrink-0 w-4 h-4 sm:w-5 sm:h-5 text-purple-600 mt-0.5">ℹ️</div>
+                                                <div className="text-purple-700">
+                                                    <h4 className="font-medium text-xs sm:text-sm mb-1">What this adjustment will do:</h4>
+                                                    <ul className="text-xs text-purple-700 space-y-1">
+                                                        <li>• Customer balance will be {adjustmentType === 'debit' ? 'increased' : 'decreased'} by Rs. {parseFloat(amount).toFixed(2)}</li>
+                                                        <li>• New ledger entry will be created with type "adjustment"</li>
+                                                        <li>• Transaction will be recorded in daily ledger</li>
+                                                        <li>• Customer ledger will show the balance change</li>
+                                                    </ul>
+                                                </div>
+                                            </div>
+                                        </div>
                                     </div>
                                 )}
                             </>

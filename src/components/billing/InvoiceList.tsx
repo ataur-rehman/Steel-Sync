@@ -53,7 +53,6 @@ import {
   AlertCircle,
   CheckCircle,
   Clock,
-  Printer,
   Package,
   Trash2,
 
@@ -448,21 +447,6 @@ const InvoiceList: React.FC = () => {
   };
 
   // YOUR ORIGINAL printInvoice function
-  const printInvoice = async (invoice: Invoice) => {
-    try {
-      console.log('Loading invoice for printing:', invoice.id);
-      const invoiceDetails = await db.getInvoiceDetails(invoice.id);
-      if (invoiceDetails) {
-        setSelectedInvoice(invoiceDetails);
-
-      } else {
-        toast.error('Invoice details not found');
-      }
-    } catch (error) {
-      console.error('Failed to load invoice for printing:', error);
-      toast.error('Failed to load invoice details');
-    }
-  };
 
   // YOUR ORIGINAL viewInvoiceDetails function
   const viewInvoiceDetails = async (invoice: Invoice) => {
@@ -1025,13 +1009,6 @@ const InvoiceList: React.FC = () => {
                       )}
 
                       <button
-                        onClick={() => printInvoice(invoice)}
-                        className="flex-1 flex items-center justify-center px-3 py-2 text-xs font-medium text-green-600 bg-green-50 rounded-lg hover:bg-green-100 transition-colors"
-                      >
-                        <Printer className="h-3 w-3 mr-1" />
-                        Print
-                      </button>
-                      <button
                         onClick={() => viewInvoiceStockImpact(invoice.id)}
                         className="p-2 text-purple-600 bg-purple-50 rounded-lg hover:bg-purple-100 transition-colors"
                         title="Stock Impact"
@@ -1195,13 +1172,6 @@ const InvoiceList: React.FC = () => {
                                   </button>
                                 )}
 
-                                <button
-                                  onClick={() => printInvoice(invoice)}
-                                  className="p-2 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
-                                  title="Print Invoice"
-                                >
-                                  <Printer className="h-4 w-4" />
-                                </button>
 
                                 <button
                                   onClick={() => viewInvoiceStockImpact(invoice.id)}

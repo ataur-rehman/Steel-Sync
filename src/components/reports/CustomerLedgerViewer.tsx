@@ -551,6 +551,20 @@ export default function CustomerLedgerViewer() {
             }
         };
 
+        const handleBalanceUpdate = async (data: any) => {
+            console.log('📡 Real-time balance update received:', data);
+            if (data.customerId === customer.id) {
+                // Force immediate refresh for balance adjustments
+                // Clear local state first to ensure fresh data
+                setCustomerTransactions([]);
+                setCustomerAccountSummary(null);
+                await Promise.all([
+                    loadCustomerLedger(customer.id),
+                    loadCustomerAccountSummary(customer.id)
+                ]);
+            }
+        };
+
         const handleInvoiceUpdate = async (data: any) => {
             console.log('📡 Real-time invoice update received:', data);
             if (data.customer_id === customer.id) {
@@ -561,12 +575,16 @@ export default function CustomerLedgerViewer() {
             }
         };
 
-        // Subscribe to relevant events
+        // Subscribe to relevant events - comprehensive real-time updates
         eventBus.on(BUSINESS_EVENTS.CUSTOMER_LEDGER_UPDATED, handleLedgerUpdate);
         eventBus.on(BUSINESS_EVENTS.PAYMENT_RECORDED, handlePaymentUpdate);
         eventBus.on(BUSINESS_EVENTS.INVOICE_PAYMENT_RECEIVED, handlePaymentUpdate);
         eventBus.on(BUSINESS_EVENTS.INVOICE_CREATED, handleInvoiceUpdate);
         eventBus.on(BUSINESS_EVENTS.INVOICE_UPDATED, handleInvoiceUpdate);
+        eventBus.on(BUSINESS_EVENTS.INVOICE_DELETED, handleInvoiceUpdate);
+        eventBus.on(BUSINESS_EVENTS.CUSTOMER_BALANCE_UPDATED, handleBalanceUpdate);
+        eventBus.on(BUSINESS_EVENTS.CUSTOMER_UPDATED, handleBalanceUpdate);
+        eventBus.on(BUSINESS_EVENTS.DAILY_LEDGER_UPDATED, handleLedgerUpdate);
 
         return () => {
             // Cleanup event listeners
@@ -575,6 +593,71 @@ export default function CustomerLedgerViewer() {
             eventBus.off(BUSINESS_EVENTS.INVOICE_PAYMENT_RECEIVED, handlePaymentUpdate);
             eventBus.off(BUSINESS_EVENTS.INVOICE_CREATED, handleInvoiceUpdate);
             eventBus.off(BUSINESS_EVENTS.INVOICE_UPDATED, handleInvoiceUpdate);
+            eventBus.off(BUSINESS_EVENTS.INVOICE_DELETED, handleInvoiceUpdate);
+            eventBus.off(BUSINESS_EVENTS.CUSTOMER_BALANCE_UPDATED, handleBalanceUpdate);
+            eventBus.off(BUSINESS_EVENTS.CUSTOMER_UPDATED, handleBalanceUpdate);
+            eventBus.off(BUSINESS_EVENTS.DAILY_LEDGER_UPDATED, handleLedgerUpdate);
+        };
+    }, [customer, loadCustomerLedger, loadCustomerAccountSummary]);
+
+    // 🚀 REAL-TIME: Periodic refresh as fallback to ensure data freshness
+    useEffect(() => {
+        if (!customer) return;
+
+        const REFRESH_INTERVAL = 30000; // 30 seconds
+        const refreshInterval = setInterval(async () => {
+            console.log('🔄 Performing periodic refresh for customer ledger');
+            try {
+                await Promise.all([
+                    loadCustomerLedger(customer.id),
+                    loadCustomerAccountSummary(customer.id)
+                ]);
+            } catch (error) {
+                console.warn('⚠️ Periodic refresh failed:', error);
+            }
+        }, REFRESH_INTERVAL);
+
+        return () => {
+            clearInterval(refreshInterval);
+        };
+    }, [customer, loadCustomerLedger, loadCustomerAccountSummary]);
+
+    // 🚀 REAL-TIME: Refresh when user returns to tab/window
+    useEffect(() => {
+        if (!customer) return;
+
+        const handleVisibilityChange = async () => {
+            if (!document.hidden) {
+                console.log('🔄 Tab became visible, refreshing customer ledger');
+                try {
+                    await Promise.all([
+                        loadCustomerLedger(customer.id),
+                        loadCustomerAccountSummary(customer.id)
+                    ]);
+                } catch (error) {
+                    console.warn('⚠️ Visibility refresh failed:', error);
+                }
+            }
+        };
+
+        const handleFocusReturn = async () => {
+            console.log('🔄 Window focused, refreshing customer ledger');
+            try {
+                await Promise.all([
+                    loadCustomerLedger(customer.id),
+                    loadCustomerAccountSummary(customer.id)
+                ]);
+            } catch (error) {
+                console.warn('⚠️ Focus refresh failed:', error);
+            }
+        };
+
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        window.addEventListener('focus', handleFocusReturn);
+
+        return () => {
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+            window.removeEventListener('focus', handleFocusReturn);
         };
     }, [customer, loadCustomerLedger, loadCustomerAccountSummary]);
 

@@ -4,11 +4,18 @@ import React from 'react';
 /**
  * Custom hook to disable right-click context menu and developer tools shortcuts
  * across the entire React application
+ * @param testingMode - If true, allows developer tools for testing (default: false)
  */
-export const useDisableRightClick = () => {
+export const useDisableRightClick = (testingMode: boolean = false) => {
     useEffect(() => {
         // Disable right-click context menu
         const handleContextMenu = (e: MouseEvent) => {
+            // 🧪 TESTING MODE: Allow right-click if testingMode is enabled
+            if (testingMode) {
+                console.log('🧪 Testing mode: Right-click allowed');
+                return true;
+            }
+
             e.preventDefault();
             return false;
         };
@@ -19,6 +26,12 @@ export const useDisableRightClick = () => {
             if (e.ctrlKey && !e.shiftKey && e.keyCode === 67) {
                 console.log('📋 Copy (Ctrl+C) allowed');
                 return true; // Allow copy operation
+            }
+
+            // 🧪 TESTING MODE: Allow developer tools if testingMode is enabled
+            if (testingMode) {
+                console.log('🧪 Testing mode: Developer tools shortcuts allowed');
+                return true;
             }
 
             // F12 - Developer Tools

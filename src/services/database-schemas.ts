@@ -175,6 +175,7 @@ export const DATABASE_SCHEMAS = {
       pieces REAL DEFAULT NULL,
       is_misc_item BOOLEAN DEFAULT 0,
       misc_description TEXT DEFAULT NULL,
+      ledger_entry_id INTEGER DEFAULT NULL,
       -- T-Iron calculation fields
       is_non_stock_item BOOLEAN DEFAULT 0,
       t_iron_pieces INTEGER DEFAULT NULL,
@@ -184,7 +185,8 @@ export const DATABASE_SCHEMAS = {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE,
-      FOREIGN KEY (product_id) REFERENCES products(id)
+      FOREIGN KEY (product_id) REFERENCES products(id),
+      FOREIGN KEY (ledger_entry_id) REFERENCES ledger_entries(id) ON DELETE SET NULL
     )
   `,
 

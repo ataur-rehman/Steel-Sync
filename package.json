@@ -19,7 +19,11 @@
     "tauri-build-debug": "tauri build --debug",
     "build-production": "npm run build && tauri build",
     "build-installer": "tauri build --target x86_64-pc-windows-msvc",
-    "build-portable": "tauri build --config src-tauri/tauri.portable.conf.json"
+    "build-portable": "tauri build --config src-tauri/tauri.portable.conf.json",
+    "setup": "node setup.js",
+    "setup:silent": "node setup.js --silent",
+    "setup:verbose": "node setup.js --verbose",
+    "setup:help": "node setup.js --help"
   },
   "dependencies": {
     "@google-cloud/storage": "^7.17.0",

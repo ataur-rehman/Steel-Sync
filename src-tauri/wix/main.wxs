@@ -1,0 +1,259 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  WiX Installer Template for Ittehad Iron Store
+  Supports both fresh installations and upgrades
+  Preserves user data during upgrades
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi" 
+     xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
+
+  <!-- Product Information -->
+  <Product Id="*" 
+           Name="Ittehad Iron Store" 
+           Language="1033" 
+           Version="2.0.0" 
+           Manufacturer="Ittehad Iron Store" 
+           UpgradeCode="12345678-1234-1234-1234-123456789012">
+    
+    <!-- Package Information -->
+    <Package InstallerVersion="200" 
+             Compressed="yes" 
+             InstallScope="perMachine" 
+             Description="Ittehad Iron Store - Complete Business Management System"
+             Comments="Iron Store Management Software v2.0.0"
+             Manufacturer="Ittehad Iron Store" />
+
+    <!-- Media and Installation Source -->
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." 
+                  AllowSameVersionUpgrades="yes"
+                  Schedule="afterInstallInitialize" />
+    
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- Main Feature Definition -->
+    <Feature Id="ProductFeature" Title="Ittehad Iron Store Complete" Level="1" 
+             Description="Complete Ittehad Iron Store installation">
+      <FeatureRef Id="MainApplication" />
+      <FeatureRef Id="DatabaseFeature" />
+      <FeatureRef Id="ConfigFeature" />
+    </Feature>
+
+    <!-- Installation Directory Structure -->
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFilesFolder">
+        <Directory Id="INSTALLFOLDER" Name="Ittehad Iron Store">
+          <!-- Application Files -->
+          <Directory Id="AppFolder" Name="app" />
+          <!-- Database Directory -->
+          <Directory Id="DatabaseFolder" Name="data" />
+          <!-- Configuration Directory -->
+          <Directory Id="ConfigFolder" Name="config" />
+          <!-- Backup Directory -->
+          <Directory Id="BackupFolder" Name="backups" />
+        </Directory>
+      </Directory>
+      
+      <!-- Start Menu -->
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="ApplicationProgramsFolder" Name="Ittehad Iron Store" />
+      </Directory>
+      
+      <!-- Desktop -->
+      <Directory Id="DesktopFolder" />
+    </Directory>
+
+    <!-- Product Components -->
+    <ComponentGroup Id="ProductComponents" Directory="AppFolder">
+      <!-- Main Application Files -->
+      <Component Id="MainExecutable" Guid="*">
+        <File Id="MainExe" Source="$(var.SourceDir)\ittehad-iron-store.exe" KeyPath="yes">
+          <Shortcut Id="StartMenuShortcut" 
+                    Directory="ApplicationProgramsFolder" 
+                    Name="Ittehad Iron Store"
+                    Description="Complete Business Management System"
+                    WorkingDirectory="AppFolder" 
+                    Icon="AppIcon" />
+          <Shortcut Id="DesktopShortcut" 
+                    Directory="DesktopFolder" 
+                    Name="Ittehad Iron Store"
+                    Description="Complete Business Management System"
+                    WorkingDirectory="AppFolder" 
+                    Icon="AppIcon" />
+        </File>
+      </Component>
+      
+      <!-- Application Resources -->
+      <Component Id="AppResources" Guid="*">
+        <File Id="WebView2Loader" Source="$(var.SourceDir)\WebView2Loader.dll" KeyPath="yes" />
+        <!-- Add other required DLLs and resources here -->
+      </Component>
+    </ComponentGroup>
+
+    <!-- Database Components -->
+    <ComponentGroup Id="DatabaseComponents" Directory="DatabaseFolder">
+      <Component Id="DatabaseSetup" Guid="*" Permanent="yes">
+        <!-- Create database directory but don't overwrite existing database -->
+        <CreateFolder />
+        <util:PermissionEx User="Everyone" 
+                          GenericAll="yes" 
+                          Domain="[%COMPUTERNAME]" />
+        
+        <!-- Copy database template only if no existing database -->
+        <File Id="DatabaseTemplate" 
+              Source="$(var.SourceDir)\inventory.template.db" 
+              Name="inventory.db" 
+              KeyPath="yes">
+          <Condition><![CDATA[NOT DATABASEEXISTS]]></Condition>
+        </File>
+      </Component>
+    </ComponentGroup>
+
+    <!-- Configuration Components -->
+    <ComponentGroup Id="ConfigComponents" Directory="ConfigFolder">
+      <Component Id="ConfigSetup" Guid="*" Permanent="yes">
+        <CreateFolder />
+        <util:PermissionEx User="Everyone" 
+                          GenericAll="yes" 
+                          Domain="[%COMPUTERNAME]" />
+        
+        <!-- Default configuration file -->
+        <File Id="DefaultConfig" 
+              Source="$(var.SourceDir)\app-config.default.json" 
+              Name="app-config.json" 
+              KeyPath="yes">
+          <Condition><![CDATA[NOT CONFIGEXISTS]]></Condition>
+        </File>
+      </Component>
+    </ComponentGroup>
+
+    <!-- Custom Actions for Installation Logic -->
+    <Binary Id="CustomActionDLL" SourceFile="$(var.SourceDir)\CustomActions.dll" />
+    
+    <!-- Check for existing installation -->
+    <CustomAction Id="CheckExistingInstallation" 
+                  BinaryKey="CustomActionDLL" 
+                  DllEntry="CheckExistingInstallation" 
+                  Execute="immediate" 
+                  Return="check" />
+    
+    <!-- Backup existing data before upgrade -->
+    <CustomAction Id="BackupUserData" 
+                  BinaryKey="CustomActionDLL" 
+                  DllEntry="BackupUserData" 
+                  Execute="deferred" 
+                  Impersonate="no" 
+                  Return="check" />
+    
+    <!-- Migrate database schema -->
+    <CustomAction Id="MigrateDatabase" 
+                  BinaryKey="CustomActionDLL" 
+                  DllEntry="MigrateDatabase" 
+                  Execute="deferred" 
+                  Impersonate="no" 
+                  Return="check" />
+    
+    <!-- Verify installation -->
+    <CustomAction Id="VerifyInstallation" 
+                  BinaryKey="CustomActionDLL" 
+                  DllEntry="VerifyInstallation" 
+                  Execute="deferred" 
+                  Impersonate="no" 
+                  Return="check" />
+
+    <!-- Installation Sequence -->
+    <InstallExecuteSequence>
+      <!-- Check for existing installation -->
+      <Custom Action="CheckExistingInstallation" Before="LaunchConditions">
+        NOT Installed
+      </Custom>
+      
+      <!-- Backup data before major upgrade -->
+      <Custom Action="BackupUserData" After="InstallFiles">
+        UPGRADINGPRODUCTCODE AND DATABASEEXISTS
+      </Custom>
+      
+      <!-- Migrate database after files are installed -->
+      <Custom Action="MigrateDatabase" After="BackupUserData">
+        UPGRADINGPRODUCTCODE OR (NOT Installed AND DATABASEEXISTS)
+      </Custom>
+      
+      <!-- Verify installation success -->
+      <Custom Action="VerifyInstallation" Before="InstallFinalize">
+        NOT Installed OR UPGRADINGPRODUCTCODE
+      </Custom>
+    </InstallExecuteSequence>
+
+    <!-- Properties for Installation Logic -->
+    <Property Id="DATABASEEXISTS">
+      <DirectorySearch Id="SearchDatabase" Path="[DatabaseFolder]">
+        <FileSearch Name="inventory.db" />
+      </DirectorySearch>
+    </Property>
+    
+    <Property Id="CONFIGEXISTS">
+      <DirectorySearch Id="SearchConfig" Path="[ConfigFolder]">
+        <FileSearch Name="app-config.json" />
+      </DirectorySearch>
+    </Property>
+
+    <!-- Launch Conditions -->
+    <Condition Message="This application requires Windows 10 or later.">
+      <![CDATA[Installed OR (VersionNT >= 603)]]>
+    </Condition>
+    
+    <Condition Message="This application requires administrator privileges to install.">
+      <![CDATA[Installed OR Privileged]]>
+    </Condition>
+
+    <!-- UI Configuration -->
+    <UI>
+      <UIRef Id="WixUI_Advanced" />
+      <UIRef Id="WixUI_ErrorProgressText" />
+      
+      <!-- Custom Welcome Dialog -->
+      <DialogRef Id="WelcomeDlg" />
+      <DialogRef Id="LicenseAgreementDlg" />
+      <DialogRef Id="InstallDirDlg" />
+      <DialogRef Id="VerifyReadyDlg" />
+      
+      <!-- Customize UI text -->
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="LicenseAgreementDlg">1</Publish>
+      <Publish Dialog="LicenseAgreementDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg">1</Publish>
+      <Publish Dialog="LicenseAgreementDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg">LicenseAccepted = "1"</Publish>
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="LicenseAgreementDlg">1</Publish>
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+    </UI>
+
+    <!-- Product Icon -->
+    <Icon Id="AppIcon" SourceFile="$(var.SourceDir)\icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    
+    <!-- Add/Remove Programs Information -->
+    <Property Id="ARPHELPLINK" Value="https://ittehad-iron-store.com/support" />
+    <Property Id="ARPURLINFOABOUT" Value="https://ittehad-iron-store.com" />
+    <!-- Enable Modify and Repair options -->
+    <Property Id="ARPNOMODIFY" Value="0" />
+    <Property Id="ARPNOREPAIR" Value="0" />
+    <Property Id="ARPNOREMOVE" Value="0" />
+    
+    <!-- Add size estimate for Add/Remove Programs -->
+    <Property Id="ARPSIZE" Value="102400" />
+    
+    <!-- Installation features for Modify option -->
+    <Feature Id="MainApplication" Title="Ittehad Iron Store Application" Level="1" 
+             Description="Core application files and functionality" Display="expand">
+      <ComponentGroupRef Id="ProductComponents" />
+    </Feature>
+    
+    <Feature Id="DatabaseFeature" Title="Database Components" Level="1" 
+             Description="Database files and configuration" Display="expand">
+      <ComponentGroupRef Id="DatabaseComponents" />
+    </Feature>
+    
+    <Feature Id="ConfigFeature" Title="Configuration Files" Level="1" 
+             Description="Application configuration and settings" Display="expand">
+      <ComponentGroupRef Id="ConfigComponents" />
+    </Feature>
+    
+  </Product>
+</Wix>

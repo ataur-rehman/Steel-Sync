@@ -115,6 +115,8 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editingItem, setEditingItem] = useState<number | null>(null);
+  const [editingUnitPrice, setEditingUnitPrice] = useState<number | null>(null);
+  const [editUnitPriceValue, setEditUnitPriceValue] = useState('');
   const [showAddItem, setShowAddItem] = useState(false);
   const [showAddPayment, setShowAddPayment] = useState(false);
   const [expandedPayments, setExpandedPayments] = useState(false);
@@ -601,6 +603,71 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
 
     } catch (error: any) {
       toast.error(error.message || 'Failed to update item');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleUpdateItemUnitPrice = async (itemId: number, newUnitPriceString: string) => {
+    try {
+      setSaving(true);
+
+      const item = invoice.items.find((i: InvoiceItem) => i.id === itemId);
+      if (!item) return;
+
+      // Parse and validate unit price
+      const newUnitPrice = parseCurrency(newUnitPriceString);
+      if (newUnitPrice <= 0) {
+        toast.error('Unit price must be greater than 0');
+        return;
+      }
+
+      // Determine if it's a miscellaneous item
+      const isMiscItem = Boolean(item.is_misc_item);
+
+      if (isMiscItem) {
+        // Handle miscellaneous item unit price update
+        await db.updateMiscellaneousItemUnitPrice({
+          itemId: itemId,
+          invoiceId: invoiceId,
+          newUnitPrice: newUnitPrice,
+          oldUnitPrice: item.unit_price,
+          quantity: item.quantity,
+          miscDescription: item.product_name,
+          invoiceNumber: invoice.bill_number || invoice.invoice_number || '',
+          customerName: invoice.customer_name || '',
+          date: invoice.date || ''
+        });
+      } else {
+        // Handle regular item unit price update
+        const product = products.find(p => p.id === item.product_id);
+        if (!product) return;
+
+        const parsedQuantity = parseUnit(item.quantity.toString(), product.unit_type as any);
+
+        await db.updateInvoiceItemUnitPrice({
+          itemId: itemId,
+          invoiceId: invoiceId,
+          newUnitPrice: newUnitPrice,
+          oldUnitPrice: item.unit_price,
+          quantity: parsedQuantity.numericValue,
+          itemName: item.product_name,
+          invoiceNumber: invoice.bill_number || invoice.invoice_number || '',
+          customerName: invoice.customer_name || '',
+          date: invoice.date || ''
+        });
+      }
+
+      toast.success('Unit price updated');
+      setEditingUnitPrice(null);
+      await loadInvoiceDetails();
+
+      if (onUpdate) {
+        onUpdate();
+      }
+
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to update unit price');
     } finally {
       setSaving(false);
     }
@@ -1515,7 +1582,6 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
             ${invoice.items?.map((item: any) => `
               <div class="item-row">
                 <div class="item-name">${item.product_name}</div>
-                ${item.updated_at && item.updated_at !== item.created_at ? `<div class="item-timestamp">Updated: ${new Date(item.updated_at).toLocaleDateString()}</div>` : ''}
                 <div class="item-details">
                   ${(() => {
         // T-Iron display using exact InvoiceForm logic
@@ -1532,6 +1598,16 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
           const unitPrice = typeof item.unit_price === 'number' && !isNaN(item.unit_price) ? item.unit_price : 0;
           return `<span>${pieces}${unit} × ${lengthPerPiece}ft/${unit} × Rs.${unitPrice}</span>`;
         }
+
+        // Check if this is a miscellaneous item
+        const isMiscellaneousItem = item.is_misc_item || (!item.product_id && item.misc_description);
+
+        // For miscellaneous items, only show unit price without quantity
+        if (isMiscellaneousItem) {
+          const unitPrice = typeof item.unit_price === 'number' && !isNaN(item.unit_price) ? item.unit_price : 0;
+          return `<span>Rs.${unitPrice}</span>`;
+        }
+
         // Regular items - calculate original quantity like in the main display
         let originalQuantity = typeof item.quantity === 'number' && !isNaN(item.quantity) ? item.quantity : 0;
 
@@ -2258,7 +2334,49 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
                               )
                             )}
                           </td>
-                          <td className="px-4 py-3 text-sm">{formatCurrency(item.unit_price)}</td>
+                          <td className="px-4 py-3 text-sm">
+                            {editingUnitPrice === item.id ? (
+                              <div className="flex items-center space-x-2">
+                                <input
+                                  type="text"
+                                  value={editUnitPriceValue}
+                                  onChange={(e) => setEditUnitPriceValue(e.target.value)}
+                                  className="w-20 px-2 py-1 text-sm border rounded focus:ring-2 focus:ring-blue-500"
+                                  placeholder="0.00"
+                                />
+                                <button
+                                  onClick={() => handleUpdateItemUnitPrice(item.id, editUnitPriceValue)}
+                                  disabled={saving}
+                                  className="p-1 text-green-600 hover:text-green-800"
+                                >
+                                  <Save className="h-4 w-4" />
+                                </button>
+                                <button
+                                  onClick={() => setEditingUnitPrice(null)}
+                                  className="p-1 text-gray-600 hover:text-gray-800"
+                                >
+                                  <X className="h-4 w-4" />
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center space-x-2">
+                                <span>{formatCurrency(item.unit_price)}</span>
+                                {mode === 'edit' && (
+                                  <button
+                                    onClick={() => {
+                                      setEditingUnitPrice(item.id);
+                                      setEditUnitPriceValue(item.unit_price.toString());
+                                    }}
+                                    disabled={saving}
+                                    className="p-1 text-blue-600 hover:text-blue-800 disabled:opacity-50"
+                                    title="Edit Unit Price"
+                                  >
+                                    <Edit2 className="h-3 w-3" />
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </td>
                           <td className="px-4 py-3 text-sm font-medium">
                             {(() => {
                               const { hasReturns } = calculateNetQuantity(item);
@@ -2339,6 +2457,7 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
                                     <Undo2 className="h-4 w-4" />
                                   </button>
                                 )}
+
                               {/* Remove button */}
                               {mode === 'edit' && (
                                 <button

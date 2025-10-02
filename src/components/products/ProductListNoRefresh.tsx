@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { db } from '../../services/database';
+import { db } from '../../services/database-products'; // UPDATED: Using separated products database
 import {
     Package,
     Plus,
