@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { db } from '../../services/database-products'; // UPDATED: Using separated products database
+// FRONTEND: Using API layer instead of direct database access
+import { productsApi } from '../../services/api/productsApi';
 
 import toast from 'react-hot-toast';
 import {
@@ -324,36 +325,26 @@ const ProductFormEnhanced: React.FC<ProductFormProps> = ({ product, onSuccess, o
                 grade: formData.grade.trim() || null
             };
 
+            // FRONTEND: Use API calls instead of direct database access
             if (product) {
-                // Update existing product
-                await db.executeSmartQuery(
-                    `UPDATE products SET 
-                        name = ?, category = ?, unit_type = ?, rate_per_unit = ?,
-                        current_stock = ?, min_stock_alert = ?, track_inventory = ?,
-                        size = ?, grade = ?, updated_at = CURRENT_TIMESTAMP
-                        WHERE id = ?`,
-                    [
-                        productData.name, productData.category, productData.unit_type, productData.rate_per_unit,
-                        productData.current_stock, productData.min_stock_alert, productData.track_inventory,
-                        productData.size, productData.grade, product.id
-                    ]
-                );
+                // UPDATE: PUT request (id must be included in productData)
+                const response = await productsApi.updateProduct({
+                    id: product.id,
+                    ...productData
+                });
 
+                if (!response.success) {
+                    throw new Error(response.message || 'Failed to update product');
+                }
 
                 toast.success('Product updated successfully');
             } else {
-                // Create new product
-                await db.executeSmartQuery(
-                    `INSERT INTO products (
-                        name, category, unit_type, rate_per_unit, current_stock, min_stock_alert,
-                        track_inventory, size, grade, created_at, updated_at
-                      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-                    [
-                        productData.name, productData.category, productData.unit_type, productData.rate_per_unit,
-                        productData.current_stock, productData.min_stock_alert, productData.track_inventory,
-                        productData.size, productData.grade
-                    ]
-                );
+                // CREATE: POST request
+                const response = await productsApi.createProduct(productData);
+
+                if (!response.success) {
+                    throw new Error(response.message || 'Failed to create product');
+                }
 
                 toast.success('Product added successfully');
             }

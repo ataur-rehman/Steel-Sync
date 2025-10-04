@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { db } from '../../services/database-products'; // UPDATED: Using separated products database
+// FRONTEND-ONLY: Using API layer instead of direct database access
+import { productsApi } from '../../services/api/productsApi';
+import type { Product } from '../../types/api';
 import {
     Package,
     Plus,
@@ -14,9 +16,8 @@ import {
 import toast from 'react-hot-toast';
 import Modal from '../common/Modal';
 import ProductFormEnhanced from './ProductFormEnhanced';
-import { formatUnitString, parseUnit } from '../../utils/unitUtils';
+import { formatUnitString } from '../../utils/unitUtils';
 import { formatCurrency } from '../../utils/calculations';
-import { eventBus, BUSINESS_EVENTS } from '../../utils/eventBus';
 
 // ===== PRODUCTION SECURITY VALIDATIONS =====
 
@@ -106,10 +107,8 @@ const ProductRow = React.memo<{
     onEdit: (product: Product) => void;
     onDelete: (product: Product) => void;
 }>(({ product, onEdit, onDelete }) => {
-    // 🔥 FIX: Properly calculate low stock using parseUnit for compound units
-    const currentStock = parseUnit(product.current_stock, product.unit_type as any);
-    const minStock = parseUnit(product.min_stock_alert, product.unit_type as any);
-    const isLowStock = currentStock.numericValue <= minStock.numericValue && minStock.numericValue > 0;
+    // FRONTEND: Use backend-calculated low stock status
+    const isLowStock = product.is_low_stock || false;
 
     return (
         <tr className="hover:bg-gray-50">
@@ -220,22 +219,9 @@ const LoadingSkeleton = React.memo(() => (
 ));
 
 LoadingSkeleton.displayName = 'LoadingSkeleton';
-interface Product {
-    id: number;
-    name: string;
-    category: string;
-    unit_type: string;
-    rate_per_unit: number;
-    current_stock: string;
-    min_stock_alert: string;
-    track_inventory: number;
-    size?: string;
-    grade?: string;
-    created_at: string;
-    updated_at: string;
-    // Computed fields
-    stock_value?: number;
-}
+
+// Using Product type from API types
+// interface Product removed - using import from '../../types/api'
 
 interface ProductFilters {
     search: string;
@@ -392,36 +378,15 @@ const ProductListNoRefresh: React.FC = () => {
             setLoading(true);
             setError(null);
 
-            // Load ALL products without calculated stock_value (we'll calculate it properly)
-            const query = `
-        SELECT *
-        FROM products 
-        ORDER BY updated_at DESC, name ASC
-      `;
+            // FRONTEND: Load ALL products using API
+            const response = await productsApi.getProducts({});
 
-            const result = await db.executeSmartQuery(query, []);
-            const rawProducts = result as Product[];
+            if (!response.success) {
+                throw new Error(response.message || 'Failed to load products');
+            }
 
-            // 🔥 FIX: Properly calculate stock_value using parseUnit for compound units
-            const allProducts = rawProducts.map(product => {
-                // Parse the compound unit (e.g., "150-200" kg-grams = 150kg + 200g = 150.2kg total)
-                const parsedStock = parseUnit(product.current_stock, product.unit_type as any);
-
-                // Convert to proper unit for calculation
-                let numericStockValue = 0;
-                if (product.unit_type === 'kg-grams' || product.unit_type === 'kg') {
-                    // Convert grams to kilograms (parsedStock.numericValue is in grams)
-                    numericStockValue = (parsedStock.numericValue || 0) / 1000;
-                } else {
-                    // For other units (piece, bag, etc.), use the numeric value directly
-                    numericStockValue = parsedStock.numericValue || 0;
-                }
-
-                return {
-                    ...product,
-                    stock_value: numericStockValue * product.rate_per_unit
-                };
-            });
+            // FRONTEND: Backend should provide calculated fields (stock_value, is_low_stock)
+            const allProducts = response.data as Product[];
 
             setProducts(allProducts);
 
@@ -455,16 +420,21 @@ const ProductListNoRefresh: React.FC = () => {
     // Load categories
     const loadCategories = useCallback(async () => {
         try {
-            const query = `
-        SELECT category, COUNT(*) as product_count
-        FROM products 
-        WHERE category IS NOT NULL AND category != ''
-        GROUP BY category 
-        ORDER BY product_count DESC, category ASC
-      `;
+            // FRONTEND: Load categories using API
+            const response = await productsApi.getProductCategories();
 
-            const result = await db.executeSmartQuery(query);
-            setCategories(result as any[]);
+            if (!response.success) {
+                console.error('Failed to load categories:', response.message);
+                return;
+            }
+
+            // Convert simple array to category objects with counts
+            const categoriesWithCounts = response.data.map(cat => ({
+                category: cat,
+                product_count: 0 // Backend should provide counts in future
+            }));
+
+            setCategories(categoriesWithCounts as any[]);
         } catch (error) {
             console.error('Error loading categories:', error);
         }
@@ -507,86 +477,9 @@ const ProductListNoRefresh: React.FC = () => {
     }, [products, filters.search, filters.category, filterProducts]);
 
     // ===== PHASE 3: PRODUCTION REAL-TIME UPDATES =====
-    // Real-time event listeners for production-grade synchronization
-    useEffect(() => {
-        console.log('🔄 ProductListNoRefresh: Setting up real-time event listeners...');
+    // FRONTEND: No event listeners needed - components manage their own state via API calls
 
-        // Enhanced event handler for product operations
-        const handleProductEvents = (data: any) => {
-            console.log('📦 ProductListNoRefresh: Product event received:', data);
-
-            // Immediate, silent refresh without disrupting user interaction
-            setTimeout(() => {
-                loadProducts();
-            }, 100); // Small delay to ensure database operations are complete
-        };
-
-        // Enhanced event handler for stock-related operations
-        const handleStockEvents = (data: any) => {
-            console.log('📊 ProductListNoRefresh: Stock event received:', data);
-
-            // Refresh products as stock changes affect display values
-            setTimeout(() => {
-                loadProducts();
-            }, 200); // Slightly longer delay for stock operations
-        };
-
-        // Enhanced event handler for comprehensive refresh requests
-        const handleComprehensiveRefresh = (data: any) => {
-            console.log('🔄 ProductListNoRefresh: Comprehensive refresh requested:', data);
-
-            // Full reload for major system changes
-            setTimeout(() => {
-                Promise.all([loadProducts(), loadCategories()]);
-            }, 150);
-        };
-
-        // Subscribe to all relevant business events
-        const eventListeners = [
-            // Direct product events
-            { event: BUSINESS_EVENTS.PRODUCT_CREATED, handler: handleProductEvents },
-            { event: BUSINESS_EVENTS.PRODUCT_UPDATED, handler: handleProductEvents },
-            { event: BUSINESS_EVENTS.PRODUCT_DELETED, handler: handleProductEvents },
-
-            // Stock-related events that affect product display
-            { event: BUSINESS_EVENTS.STOCK_UPDATED, handler: handleStockEvents },
-            { event: BUSINESS_EVENTS.STOCK_MOVEMENT_CREATED, handler: handleStockEvents },
-            { event: BUSINESS_EVENTS.STOCK_ADJUSTMENT_MADE, handler: handleStockEvents },
-
-            // Invoice events that affect stock values
-            { event: BUSINESS_EVENTS.INVOICE_CREATED, handler: handleStockEvents },
-            { event: BUSINESS_EVENTS.INVOICE_UPDATED, handler: handleStockEvents },
-            { event: BUSINESS_EVENTS.INVOICE_DELETED, handler: handleStockEvents },
-
-            // Additional refresh events from other systems
-            { event: 'PRODUCTS_UPDATED', handler: handleProductEvents },
-            { event: 'UI_REFRESH_REQUESTED', handler: handleComprehensiveRefresh },
-            { event: 'FORCE_PRODUCT_RELOAD', handler: handleComprehensiveRefresh },
-            { event: 'PRODUCTS_CACHE_INVALIDATED', handler: handleProductEvents },
-            { event: 'COMPREHENSIVE_DATA_REFRESH', handler: handleComprehensiveRefresh }
-        ];
-
-        // Register all event listeners
-        eventListeners.forEach(({ event, handler }) => {
-            eventBus.on(event, handler);
-            console.log(`✅ ProductListNoRefresh: Registered listener for ${event}`);
-        });
-
-        console.log(`🎯 ProductListNoRefresh: ${eventListeners.length} real-time event listeners active`);
-
-        // Cleanup function - Unregister all event listeners
-        return () => {
-            console.log('🧹 ProductListNoRefresh: Cleaning up real-time event listeners...');
-
-            eventListeners.forEach(({ event, handler }) => {
-                eventBus.off(event, handler);
-            });
-
-            console.log('✅ ProductListNoRefresh: All event listeners cleaned up');
-        };
-    }, [loadProducts, loadCategories]); // Dependencies ensure handlers have latest functions
-
-    // Product actions - EXACT SAME AS ORIGINAL
+    // Product actions
     const handleEdit = useCallback((product: Product) => {
         setEditingProduct(product);
         setShowEditModal(true);
@@ -602,29 +495,18 @@ const ProductListNoRefresh: React.FC = () => {
 
         setIsDeleting(true);
         try {
-            await db.deleteProduct(deletingProduct.id);
+            // FRONTEND: Delete product using API
+            const response = await productsApi.deleteProduct(deletingProduct.id);
+
+            if (!response.success) {
+                throw new Error(response.message || 'Failed to delete product');
+            }
+
             toast.success('Product deleted successfully');
             setShowDeleteModal(false);
             setDeletingProduct(null);
+            // FRONTEND: Reload data via API call (no event emissions)
             loadProducts();
-
-            // 🔄 PRODUCTION FIX: Emit events to notify other components
-            try {
-                eventBus.emit(BUSINESS_EVENTS.PRODUCT_DELETED, {
-                    productId: deletingProduct.id,
-                    productName: deletingProduct.name,
-                    timestamp: Date.now(),
-                    source: 'ProductListNoRefresh'
-                });
-                eventBus.emit('PRODUCTS_UPDATED', {
-                    action: 'deleted',
-                    productId: deletingProduct.id,
-                    source: 'ProductListNoRefresh'
-                });
-                console.log('✅ ProductListNoRefresh: Product deletion events emitted');
-            } catch (eventError) {
-                console.warn('⚠️ ProductListNoRefresh: Failed to emit product deletion events:', eventError);
-            }
         } catch (error) {
             console.error('Error deleting product:', error);
             toast.error('Failed to delete product');
@@ -633,51 +515,21 @@ const ProductListNoRefresh: React.FC = () => {
         }
     }, [deletingProduct, loadProducts]);
 
-    // Enhanced form handlers with real-time event emission
+    // Form success handlers
     const handleAddSuccess = useCallback(() => {
         setShowAddModal(false);
-        loadProducts();
         toast.success('Product added successfully');
-
-        // 🔄 PRODUCTION FIX: Emit events to notify other components
-        try {
-            eventBus.emit(BUSINESS_EVENTS.PRODUCT_CREATED, {
-                timestamp: Date.now(),
-                source: 'ProductListNoRefresh'
-            });
-            eventBus.emit('PRODUCTS_UPDATED', {
-                action: 'created',
-                source: 'ProductListNoRefresh'
-            });
-            console.log('✅ ProductListNoRefresh: Product creation events emitted');
-        } catch (error) {
-            console.warn('⚠️ ProductListNoRefresh: Failed to emit product creation events:', error);
-        }
+        // FRONTEND: Reload data via API call (no event emissions)
+        loadProducts();
     }, [loadProducts]);
 
     const handleEditSuccess = useCallback(() => {
         setShowEditModal(false);
         setEditingProduct(null);
-        loadProducts();
         toast.success('Product updated successfully');
-
-        // 🔄 PRODUCTION FIX: Emit events to notify other components
-        try {
-            eventBus.emit(BUSINESS_EVENTS.PRODUCT_UPDATED, {
-                productId: editingProduct?.id,
-                timestamp: Date.now(),
-                source: 'ProductListNoRefresh'
-            });
-            eventBus.emit('PRODUCTS_UPDATED', {
-                action: 'updated',
-                productId: editingProduct?.id,
-                source: 'ProductListNoRefresh'
-            });
-            console.log('✅ ProductListNoRefresh: Product update events emitted');
-        } catch (error) {
-            console.warn('⚠️ ProductListNoRefresh: Failed to emit product update events:', error);
-        }
-    }, [loadProducts, editingProduct]);
+        // FRONTEND: Reload data via API call (no event emissions)
+        loadProducts();
+    }, [loadProducts]);
 
     // Enhanced filter helpers with validation
     const handleCategoryChange = useCallback((value: string) => {
