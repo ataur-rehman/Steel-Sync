@@ -25,7 +25,7 @@ import type {
     CreateProductRequest,
     UpdateProductRequest,
     ApiError
-} from '../../types/api';
+} from '../../src/types/api';
 
 /**
  * Base API configuration

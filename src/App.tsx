@@ -14,7 +14,7 @@ import InitialLoading from './components/common/InitialLoading';
 import { useAppPreloader } from './hooks/useAppPreloader';
 import AppLayout from './components/layout/AppLayout';
 // import Dashboard from './components/dashboard/Dashboard';
-import ProductListNoRefresh from './components/products/ProductListNoRefresh';
+import ProductListNoRefresh from './components/products/ProductList';
 // TEMPORARY: Commented out unused imports for debugging
 // import CustomerList from './components/customers/CustomerList';
 // import InvoiceForm from './components/billing/InvoiceForm';
