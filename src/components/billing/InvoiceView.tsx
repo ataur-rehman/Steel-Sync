@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useDatabase } from '../../hooks/useDatabase';
+import { invoicesApi } from '../../services/api/invoicesApi';
 import { formatCurrency } from '../../utils/calculations';
 import { formatDate, formatDateTime } from '../../utils/formatters';
 import { formatUnitString } from '../../utils/unitUtils';
@@ -50,17 +50,16 @@ interface InvoiceItem {
 export default function InvoiceView() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { db, initialized } = useDatabase();
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [invoiceItems, setInvoiceItems] = useState<InvoiceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (initialized && id) {
+    if (id) {
       loadInvoiceData();
     }
-  }, [initialized, id]);
+  }, [id]);
 
   const loadInvoiceData = async () => {
     try {
@@ -78,32 +77,30 @@ export default function InvoiceView() {
         return;
       }
 
-      // Load invoice details
-      const invoiceData = await db.getInvoice(invoiceId);
-      if (!invoiceData) {
+      // Load invoice details from API
+      const response = await invoicesApi.getInvoiceDetails(invoiceId);
+
+      if (!response.success || !response.data) {
         setError('Invoice not found');
         return;
       }
 
-      // Load invoice items
-      const itemsData = await db.getInvoiceItems(invoiceId);
+      const invoiceData = response.data;
 
       // Debug: Log the items data to check L/pcs values
-      console.log('🔍 DEBUG: Invoice items data:', itemsData);
-      if (itemsData && itemsData.length > 0) {
-        itemsData.forEach((item, index) => {
+      console.log('🔍 DEBUG: Invoice items data:', invoiceData.items);
+      if (invoiceData.items && invoiceData.items.length > 0) {
+        invoiceData.items.forEach((item, index) => {
           console.log(`🔍 Item ${index + 1}:`, {
             product_name: item.product_name,
-            length: item.length,
-            pieces: item.pieces,
-            hasLength: item.hasOwnProperty('length'),
-            hasPieces: item.hasOwnProperty('pieces')
+            quantity: item.quantity,
+            unit_price: item.unit_price
           });
         });
       }
 
-      setInvoice(invoiceData);
-      setInvoiceItems(itemsData || []);
+      setInvoice(invoiceData as any);
+      setInvoiceItems(invoiceData.items as any || []);
     } catch (err) {
       console.error('Error loading invoice:', err);
       setError('Failed to load invoice details');
@@ -145,9 +142,9 @@ export default function InvoiceView() {
       const loadingToast = toast.loading(hasPayments ? 'Deleting invoice and handling payments...' : 'Deleting invoice...');
 
       try {
-        const result = await db.deleteInvoiceWithValidation(invoice.id, 'credit');
+        const response = await invoicesApi.deleteInvoice(invoice.id);
 
-        if (result.success) {
+        if (response.success) {
           // Trigger refresh events for all components
           import('../../utils/eventBus').then(({ triggerInvoiceDeletedRefresh }) => {
             triggerInvoiceDeletedRefresh({
@@ -164,7 +161,7 @@ export default function InvoiceView() {
           navigate('/billing/list');
         } else {
           toast.dismiss(loadingToast);
-          toast.error(result.error?.message || 'Failed to delete invoice');
+          toast.error(response.message || 'Failed to delete invoice');
         }
       } catch (err: any) {
         toast.dismiss(loadingToast);

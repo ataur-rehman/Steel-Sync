@@ -23,10 +23,23 @@ import { fileURLToPath } from 'url';
 
 // Import schemas and services
 import { initializeProductsSchema } from './database/schemas/products.schema';
+import { initializeCustomersSchema } from './database/schemas/customers.schema';
+import { createInvoiceSchema } from './database/schemas/invoices.schema';
+import { createReturnsSchema } from './database/schemas/returns.schema';
 import { ProductsService } from './database/services/products.service';
+import { CustomersService } from './database/services/customers.service';
+import { InvoicesService } from './database/services/invoices.service';
+import { ReturnsService } from './database/services/returns.service';
+
+// Import controllers
+import { InvoicesController } from './api/controllers/invoices.controller';
+import { ReturnsController } from './api/controllers/returns.controller';
 
 // Import routes
 import { createProductsRouter } from './api/routes/products.routes';
+import { createCustomersRouter } from './api/routes/customers.routes';
+import { createInvoicesRouter } from './api/routes/invoices.routes';
+import { createReturnsRouter } from './api/routes/returns.routes';
 
 // ============================================
 // CONFIGURATION
@@ -51,6 +64,9 @@ function initializeDatabase(): Database.Database {
 
     // Initialize schemas
     initializeProductsSchema(db);
+    initializeCustomersSchema(db);
+    createInvoiceSchema(db);
+    createReturnsSchema(db);
 
     console.log('✅ [Server] Database initialized');
     return db;
@@ -92,6 +108,16 @@ function createApp(db: Database.Database): Express {
     // ============================================
 
     const productsService = new ProductsService(db);
+    const customersService = new CustomersService(db);
+    const invoicesService = new InvoicesService(db);
+    const returnsService = new ReturnsService(db);
+
+    // ============================================
+    // INITIALIZE CONTROLLERS
+    // ============================================
+
+    const invoicesController = new InvoicesController(invoicesService);
+    const returnsController = new ReturnsController(returnsService);
 
     // ============================================
     // API ROUTES
@@ -108,6 +134,15 @@ function createApp(db: Database.Database): Express {
 
     // Products API
     app.use('/api/products', createProductsRouter(productsService));
+
+    // Customers API
+    app.use('/api/customers', createCustomersRouter(customersService));
+
+    // Invoices API
+    app.use('/api/invoices', createInvoicesRouter(invoicesController));
+
+    // Returns API
+    app.use('/api/returns', createReturnsRouter(returnsController));
 
     // ============================================
     // ERROR HANDLING
@@ -157,6 +192,9 @@ async function startServer() {
             console.log(`   📡 API URL:     http://localhost:${PORT}`);
             console.log(`   ❤️  Health:     http://localhost:${PORT}/health`);
             console.log(`   📦 Products:    http://localhost:${PORT}/api/products`);
+            console.log(`   👥 Customers:   http://localhost:${PORT}/api/customers`);
+            console.log(`   🧾 Invoices:    http://localhost:${PORT}/api/invoices`);
+            console.log(`   🔄 Returns:     http://localhost:${PORT}/api/returns`);
             console.log('');
             console.log(`   📂 Database:    ${DB_PATH}`);
             console.log('');

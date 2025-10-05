@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 // FRONTEND-ONLY: Using API layer instead of direct database access
-import { productsApi } from '../../../server/api/productsApi';
+import { productsApi } from '../../services/api/productsApi';
 import type { Product } from '../../types/api';
 import {
     Package,

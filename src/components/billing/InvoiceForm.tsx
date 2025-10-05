@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { db } from '../../services/database';
+import { invoicesApi } from '../../services/api/invoicesApi';
+import { productsApi } from '../../services/api/productsApi';
+import { customersApi } from '../../services/api/customersApi';
 import { eventBus, BUSINESS_EVENTS } from '../../utils/eventBus';
 import { renderCustomerName } from '../../utils/customerNameUtils';
 
@@ -558,25 +560,29 @@ const InvoiceForm: React.FC = () => {
     try {
       setLoading(true);
 
-      const invoice = await db.getInvoiceDetails(invoiceId);
-      if (!invoice) {
+      const response = await invoicesApi.getInvoiceDetails(invoiceId);
+      if (!response.success || !response.data) {
         toast.error('Invoice not found');
         navigate('/billing/list');
         return;
       }
 
+      const invoice = response.data;
+
       // Validate edit permissions
-      if (invoice.payment_amount > 0 && invoice.status === 'paid') {
+      // Note: status is 'active', 'cancelled', or 'deleted' in API
+      // Payment status is determined by payment_amount vs grand_total
+      const isFullyPaid = invoice.payment_amount >= invoice.grand_total;
+      if (isFullyPaid && invoice.status === 'active') {
         toast.error('Cannot edit fully paid invoices');
         navigate(`/billing/view/${invoiceId}`);
         return;
       }
 
-      setEditingInvoice(invoice);
+      setEditingInvoice(invoice as any);
 
-      // Load invoice items
-      const items = await db.getInvoiceItems(invoiceId);
-      const formattedItems: InvoiceItem[] = items.map((item: any, index: number) => ({
+      // Format invoice items from API response
+      const formattedItems: InvoiceItem[] = (invoice.items || []).map((item: any, index: number) => ({
         id: `item-${index}`,
         product_id: item.product_id,
         product_name: item.product_name,
@@ -600,10 +606,10 @@ const InvoiceForm: React.FC = () => {
       setOriginalItems([...formattedItems]);
 
       // Find and set customer
-      const customer = await db.getCustomer(invoice.customer_id);
-      if (customer) {
-        setSelectedCustomer(customer);
-        setCustomerSearch(customer.name);
+      const customerResponse = await customersApi.getCustomer(invoice.customer_id);
+      if (customerResponse.success && customerResponse.data) {
+        setSelectedCustomer(customerResponse.data as any);
+        setCustomerSearch(customerResponse.data.name);
       }
 
       // Update form data
@@ -614,8 +620,8 @@ const InvoiceForm: React.FC = () => {
         payment_amount: invoice.payment_amount || 0,
         payment_method: invoice.payment_method || 'cash',
         notes: invoice.notes || '',
-        date: invoice.date ? invoice.date.split(' ')[0] : getSystemDateForInput(),
-        time: invoice.date ? formatTime(invoice.date) : getSystemTimeForInput()
+        date: invoice.invoice_date ? invoice.invoice_date.split(' ')[0] : getSystemDateForInput(),
+        time: invoice.invoice_date ? formatTime(invoice.invoice_date) : getSystemTimeForInput()
       });
 
       console.log('✅ [EDIT-MODE] Invoice loaded for editing:', invoiceId);
@@ -630,29 +636,38 @@ const InvoiceForm: React.FC = () => {
     }
   };
 
-  // Load payment channels
+  // Load payment channels from API
   const loadPaymentChannels = async () => {
     try {
-      console.log('🔄 [InvoiceForm] Loading payment channels from database...');
-      const channels = await db.getPaymentChannels(false); // Only active channels
-      console.log('✅ [InvoiceForm] Raw channels response:', channels);
-      console.log('📊 [InvoiceForm] Number of channels:', channels?.length || 0);
+      const response = await invoicesApi.getPaymentChannels();
 
-      if (channels && channels.length > 0) {
-        setPaymentChannels(channels);
-        const defaultChannel = channels[0];
-        setSelectedPaymentChannel(defaultChannel);
-        setFormData(prev => ({ ...prev, payment_method: defaultChannel.name }));
-        console.log('✅ [InvoiceForm] Payment channels set successfully. Default channel:', defaultChannel.name);
-        toast.success(`Loaded ${channels.length} payment channels`);
+      if (response.success && response.data && response.data.length > 0) {
+        const channels = response.data;
+        setPaymentChannels(channels as any);
+        setSelectedPaymentChannel(channels[0] as any);
+        setFormData(prev => ({ ...prev, payment_method: channels[0].name }));
+        console.log('✅ [InvoiceForm] Loaded payment channels from API:', channels.length);
       } else {
-        console.error('❌ [InvoiceForm] No payment channels found in database response');
-        toast.error('No payment channels found. Please set up payment channels first.');
+        // Fallback to defaults if API returns empty
+        const defaultChannels = [
+          { id: 1, name: 'cash', display_name: 'Cash', status: 'active' },
+          { id: 2, name: 'bank', display_name: 'Bank Transfer', status: 'active' }
+        ];
+        setPaymentChannels(defaultChannels as any);
+        setSelectedPaymentChannel(defaultChannels[0] as any);
+        setFormData(prev => ({ ...prev, payment_method: defaultChannels[0].name }));
+        console.log('✅ [InvoiceForm] Using default payment channels');
       }
     } catch (error) {
       console.error('❌ [InvoiceForm] Error loading payment channels:', error);
-      console.error('❌ [InvoiceForm] Error details:', error instanceof Error ? error.message : 'Unknown error');
-      toast.error('Failed to load payment channels from database');
+      // Use defaults on error
+      const defaultChannels = [
+        { id: 1, name: 'cash', display_name: 'Cash', status: 'active' },
+        { id: 2, name: 'bank', display_name: 'Bank Transfer', status: 'active' }
+      ];
+      setPaymentChannels(defaultChannels as any);
+      setSelectedPaymentChannel(defaultChannels[0] as any);
+      setFormData(prev => ({ ...prev, payment_method: defaultChannels[0].name }));
     }
   };
 
@@ -693,19 +708,12 @@ const InvoiceForm: React.FC = () => {
         try {
           console.log('🚀 InvoiceForm: Starting product refresh...');
 
-          // Force refresh by calling database directly, bypassing all caches
-          await db.initialize();
-          const productList = await db.executeSmartQuery(`
-            SELECT * FROM products WHERE status = 'active' ORDER BY name ASC
-          `) as Product[];
-
-          setProducts(productList);
-          setFilteredProducts(productList);
-          console.log(`✅ InvoiceForm: Refreshed ${productList.length} products directly from database`);
-
-          // Show toast notification for user feedback
-          // 🚫 EMERGENCY FIX: Disable notification to stop infinite loop
-          // toast.success('Product list updated', { duration: 2000 });
+          const response = await productsApi.getProducts();
+          if (response.success && response.data) {
+            setProducts(response.data as any);
+            setFilteredProducts(response.data as any);
+            console.log(`✅ InvoiceForm: Refreshed ${response.data.length} products from API`);
+          }
         } catch (error) {
           console.error('❌ InvoiceForm: Failed to refresh products:', error);
           toast.error('Failed to refresh product list');
@@ -728,19 +736,12 @@ const InvoiceForm: React.FC = () => {
         try {
           console.log('🚀 InvoiceForm: Starting stock refresh...');
 
-          // Force refresh by calling database directly, bypassing all caches
-          await db.initialize();
-          const productList = await db.executeSmartQuery(`
-            SELECT * FROM products WHERE status = 'active' ORDER BY name ASC
-          `) as Product[];
-
-          setProducts(productList);
-          setFilteredProducts(productList);
-          console.log(`✅ InvoiceForm: Refreshed stock for ${productList.length} products directly from database`);
-
-          // Show toast notification for user feedback
-          // 🚫 EMERGENCY FIX: Disable notification to stop infinite loop
-          // toast.success('Stock levels updated', { duration: 2000 });
+          const response = await productsApi.getProducts();
+          if (response.success && response.data) {
+            setProducts(response.data as any);
+            setFilteredProducts(response.data as any);
+            console.log(`✅ InvoiceForm: Refreshed stock for ${response.data.length} products from API`);
+          }
         } catch (error) {
           console.error('❌ InvoiceForm: Failed to refresh stock:', error);
           toast.error('Failed to refresh stock levels');
@@ -808,26 +809,29 @@ const InvoiceForm: React.FC = () => {
       if (showLoading) {
         setLoading(true);
       }
-      await db.initialize();
 
-      // ⚡ PERFORMANCE FIX: Only load products on init, customers loaded on-demand via search
-      const productList = await db.getProducts();
+      // Load products from API
+      const productResponse = await productsApi.getProducts();
+      if (productResponse.success && productResponse.data) {
+        setProducts(productResponse.data as any);
+        setFilteredProducts(productResponse.data as any);
+        console.log('✅ Loaded products from API:', productResponse.data.length);
+      } else {
+        console.warn('⚠️ Failed to load products:', productResponse.message);
+        setProducts([]);
+        setFilteredProducts([]);
+      }
 
-      // 🚫 REMOVED: No longer loading all customers into memory
-      // const customerList = await db.getCustomers(); // This was loading 10k+ customers!
+      // Start with empty customers - loaded when needed
+      setCustomers([]);
+      setFilteredCustomers([]);
 
-      setProducts(productList);
-      setFilteredProducts(productList);
-
-      // ⚡ OPTIMIZATION: Start with empty customer arrays - populated by search only
-      setCustomers([]); // Empty - customers loaded via search
-      setFilteredCustomers([]); // Empty - populated by search results
-
-      console.log('Loaded data:', { products: productList.length, customers: 'loaded on-demand' });
-      console.log('Current product stocks:', productList.map((p: Product) => `${p.name}: ${p.current_stock}`));
+      console.log('✅ Initial data load complete');
     } catch (error) {
-      console.error('Failed to load data:', error);
-      toast.error('Failed to load data');
+      console.error('❌ Failed to load data:', error);
+      toast.error('Failed to load product data');
+      setProducts([]);
+      setFilteredProducts([]);
     } finally {
       if (showLoading) {
         setLoading(false);
@@ -839,27 +843,27 @@ const InvoiceForm: React.FC = () => {
   const refreshProductData = async () => {
     try {
       setRefreshing(true);
-      const productList = await db.getProducts();
-      setProducts(productList);
-      setFilteredProducts(productList);
 
-      const updatedItems = formData.items.map((item: InvoiceItem) => {
-        const updatedProduct = productList.find((p: Product) => p.id === item.product_id);
-        if (updatedProduct) {
-          const stockData = parseUnit(updatedProduct.current_stock, updatedProduct.unit_type || 'kg-grams');
-          return {
-            ...item,
-            available_stock: stockData.numericValue || 0
-          };
-        }
-        return item;
-      });
+      const productResponse = await productsApi.getProducts();
+      if (productResponse.success && productResponse.data) {
+        setProducts(productResponse.data as any);
+        setFilteredProducts(productResponse.data as any);
 
-      setFormData(prev => ({ ...prev, items: updatedItems }));
+        const updatedItems = formData.items.map((item: InvoiceItem) => {
+          const updatedProduct = productResponse.data.find((p: any) => p.id === item.product_id);
+          if (updatedProduct) {
+            const stockData = parseUnit(updatedProduct.current_stock, updatedProduct.unit_type as UnitType);
+            return {
+              ...item,
+              available_stock: stockData.numericValue || 0
+            };
+          }
+          return item;
+        });
 
-      console.log('Product data refreshed:', productList.map((p: Product) => `${p.name}: ${p.current_stock}`));
-      // 🚫 EMERGENCY FIX: Disable notification to stop infinite loop
-      // toast.success('Product stock data refreshed');
+        setFormData(prev => ({ ...prev, items: updatedItems }));
+        console.log('✅ Product data refreshed from API');
+      }
     } catch (error) {
       console.error('Failed to refresh product data:', error);
       toast.error('Failed to refresh product data');
@@ -1856,8 +1860,14 @@ const InvoiceForm: React.FC = () => {
 
     console.log('Creating invoice with integrated credit application:', enhancedInvoiceData);
 
-    // Create invoice - the database will handle credit application internally during creation
-    const result = await db.createInvoice(enhancedInvoiceData);
+    // Create invoice via API
+    const response = await invoicesApi.createInvoice(enhancedInvoiceData as any);
+
+    if (!response.success || !response.data) {
+      throw new Error(response.message || 'Failed to create invoice');
+    }
+
+    const result = response.data;
 
     // 🎉 SUCCESS: Credit is now applied during invoice creation, no post-processing needed!
     if (!isGuestMode && selectedCustomer && selectedCustomer.balance < 0 && creditPreview && creditPreview.willUseCredit > 0) {
@@ -1927,30 +1937,33 @@ const InvoiceForm: React.FC = () => {
 
     console.log('🔄 [EDIT-MODE] Updating invoice:', editingInvoice.id, updateData);
 
-    const result = await db.updateInvoice(editingInvoice.id, updateData);
+    const response = await invoicesApi.updateInvoice({
+      id: editingInvoice.id,
+      ...updateData
+    } as any);
 
-    if (result.success) {
-      // Log activity
-      try {
-
-      } catch (error) {
-        console.error('Failed to log invoice update activity:', error);
-      }
-
-      // Success
-      import('../../utils/eventBus').then(({ triggerInvoiceUpdatedRefresh }) => {
-        triggerInvoiceUpdatedRefresh(editingInvoice);
-      });
-
-      toast.success(`Invoice #${editingInvoice.bill_number} updated successfully!`, {
-        duration: 5000
-      });
-
-      // Navigate back to invoice view
-      navigate(`/billing/view/${editingInvoice.id}`);
-    } else {
-      throw new Error(result.error?.message || 'Failed to update invoice');
+    if (!response.success) {
+      throw new Error(response.message || 'Failed to update invoice');
     }
+
+    // Log activity
+    try {
+
+    } catch (error) {
+      console.error('Failed to log invoice update activity:', error);
+    }
+
+    // Success
+    import('../../utils/eventBus').then(({ triggerInvoiceUpdatedRefresh }) => {
+      triggerInvoiceUpdatedRefresh(editingInvoice);
+    });
+
+    toast.success(`Invoice #${editingInvoice.bill_number} updated successfully!`, {
+      duration: 5000
+    });
+
+    // Navigate back to invoice view
+    navigate(`/billing/view/${editingInvoice.id}`);
   };
 
   // ALSO ADD: Enhanced error handling for the entire component
@@ -3142,51 +3155,23 @@ const loadRecentCustomers = async (setFilteredCustomers: any, setShowCustomerDro
   try {
     const timer = performance.now();
 
-    // ⚡ SMART QUERY: Get most recent customers + most used customers
-    const recentCustomers = await db.executeSmartQuery(`
-      SELECT DISTINCT c.id, c.name, c.phone, c.balance, c.address,
-             COALESCE(inv.last_invoice_date, c.created_at) as last_activity,
-             COALESCE(inv.invoice_count, 0) as usage_count
-      FROM customers c
-      LEFT JOIN (
-        SELECT customer_id, 
-               MAX(date) as last_invoice_date,
-               COUNT(*) as invoice_count
-        FROM invoices 
-        WHERE date >= datetime('now', '-30 days')  -- Recent activity (SQLite compatible)
-        GROUP BY customer_id
-      ) inv ON c.id = inv.customer_id
-      WHERE c.id != -1
-      ORDER BY 
-        CASE WHEN inv.invoice_count > 0 THEN inv.invoice_count ELSE 0 END DESC,
-        last_activity DESC,
-        c.name ASC
-      LIMIT 20
-    `);
+    // Load recent customers via API
+    const response = await customersApi.getCustomers({
+      limit: 20,
+      orderBy: 'created_at',
+      orderDirection: 'DESC'
+    });
 
-    setFilteredCustomers(recentCustomers as Customer[]);
-    setShowCustomerDropdown(true);
+    if (response.success) {
+      setFilteredCustomers(response.data);
+      setShowCustomerDropdown(true);
 
-    const duration = performance.now() - timer;
-    console.log(`✅ Loaded ${recentCustomers.length} recent customers in ${duration.toFixed(0)}ms`);
-
+      const duration = performance.now() - timer;
+      console.log(`✅ Loaded ${response.data.length} recent customers in ${duration.toFixed(0)}ms`);
+    }
   } catch (error) {
     console.error('❌ Error loading recent customers:', error);
-    // Fallback: Load alphabetically first customers
-    try {
-      const fallbackCustomers = await db.executeSmartQuery(`
-        SELECT id, name, phone, balance, address
-        FROM customers 
-        WHERE id != -1
-        ORDER BY name ASC 
-        LIMIT 20
-      `);
-      setFilteredCustomers(fallbackCustomers as Customer[]);
-      setShowCustomerDropdown(true);
-    } catch (fallbackError) {
-      console.error('❌ Fallback customer loading failed:', fallbackError);
-      setFilteredCustomers([]);
-    }
+    setFilteredCustomers([]);
   }
 };
 
@@ -3198,13 +3183,17 @@ const searchCustomersPaginated = async (query: string, offset: number = 0, appen
   try {
     const timer = performance.now();
 
-    const searchResults = await db.executeSmartQuery(`
-      SELECT id, name, phone, balance, address
-      FROM customers 
-      WHERE (name LIKE '%${query}%' OR phone LIKE '%${query}%') AND id != -1
-      ORDER BY name, phone, id
-      LIMIT ${BATCH_SIZE} OFFSET ${offset}
-    `);
+    const response = await customersApi.getCustomers({
+      search: query,
+      limit: BATCH_SIZE,
+      offset: offset
+    });
+
+    if (!response.success) {
+      throw new Error('Failed to search customers');
+    }
+
+    const searchResults = response.data;
 
     // Check if there are more results
     const hasMore = searchResults.length === BATCH_SIZE;

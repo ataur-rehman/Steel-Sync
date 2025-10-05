@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { db } from '../../services/database';
+import { invoicesApi } from '../../services/api/invoicesApi';
+import { returnsApi } from '../../services/api/returnsApi';
+import { productsApi } from '../../services/api/productsApi';
 import toast from 'react-hot-toast';
 import { formatCurrency } from '../../utils/calculations';
 import { parseCurrency } from '../../utils/currency';
@@ -63,28 +65,6 @@ interface InvoiceItem {
   t_iron_unit?: string; // Unit type: 'pcs' or 'L'
   product_description?: string;
   is_non_stock_item?: boolean;
-}
-
-interface ReturnData {
-  customer_id: number;
-  customer_name?: string;
-  original_invoice_id: number;
-  original_invoice_number?: string;
-  items: Array<{
-    product_id: number;
-    product_name: string;
-    original_invoice_item_id: number;
-    original_quantity: number;
-    return_quantity: number;
-    unit_price: number;
-    total_price: number;
-    unit?: string;
-    reason?: string;
-  }>;
-  reason: string;
-  settlement_type: 'ledger' | 'cash';
-  notes?: string;
-  created_by?: string;
 }
 
 interface ReturnModalState {
@@ -212,7 +192,7 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
 
       if (calculatedItem.isEdit && calculatedItem.itemId) {
         // Editing existing T-Iron item - use T-Iron specific update method
-        await db.updateTIronItemCalculation(calculatedItem.itemId, {
+        await invoicesApi.updateTIronItem(calculatedItem.itemId, {
           pieces: calculatedItem.t_iron_pieces,
           lengthPerPiece: calculatedItem.t_iron_length_per_piece,
           totalFeet: calculatedItem.t_iron_total_feet,
@@ -241,8 +221,8 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
           is_non_stock_item: Number(calculatedItem.is_non_stock_item || 1) // Ensure it's 1 for T-Iron items
         };
 
-        console.log('🔧 About to call db.addInvoiceItems from InvoiceDetails with:', [newItem]);
-        await db.addInvoiceItems(invoiceId, [newItem]);
+        console.log('🔧 About to call invoicesApi.addInvoiceItems from InvoiceDetails with:', [newItem]);
+        await invoicesApi.addInvoiceItems(invoiceId, [newItem]);
 
         toast.success(`T-Iron added: ${calculatedItem.t_iron_pieces}${calculatedItem.t_iron_unit || 'pcs'} × ${calculatedItem.t_iron_length_per_piece}ft × Rs.${calculatedItem.unit_price}/ft = Rs.${calculatedItem.total_price}`);
       }
@@ -337,18 +317,38 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
 
   const loadPaymentChannels = async () => {
     try {
-      const channels = await db.getPaymentChannels(false); // Only active channels
-      setPaymentChannels(channels);
+      const response = await invoicesApi.getPaymentChannels();
 
-      // Set default payment channel
-      if (channels.length > 0) {
+      if (response.success && response.data && response.data.length > 0) {
+        const channels = response.data;
+        setPaymentChannels(channels as any);
+
+        // Set default payment channel
         const defaultChannel = channels[0];
-        setSelectedPaymentChannel(defaultChannel);
+        setSelectedPaymentChannel(defaultChannel as any);
         setNewPayment(prev => ({ ...prev, payment_method: defaultChannel.name }));
+        console.log('✅ Loaded payment channels from API:', channels.length);
+      } else {
+        // Fallback to defaults
+        const defaultChannels = [
+          { id: 1, name: 'cash', display_name: 'Cash', status: 'active' },
+          { id: 2, name: 'bank', display_name: 'Bank Transfer', status: 'active' }
+        ];
+        setPaymentChannels(defaultChannels as any);
+        setSelectedPaymentChannel(defaultChannels[0] as any);
+        setNewPayment(prev => ({ ...prev, payment_method: defaultChannels[0].name }));
+        console.log('✅ Using default payment channels');
       }
     } catch (error) {
-      console.error('Error loading payment channels:', error);
-      toast.error('Failed to load payment channels');
+      console.error('❌ Error loading payment channels:', error);
+      // Use defaults on error
+      const defaultChannels = [
+        { id: 1, name: 'cash', display_name: 'Cash', status: 'active' },
+        { id: 2, name: 'bank', display_name: 'Bank Transfer', status: 'active' }
+      ];
+      setPaymentChannels(defaultChannels as any);
+      setSelectedPaymentChannel(defaultChannels[0] as any);
+      setNewPayment(prev => ({ ...prev, payment_method: defaultChannels[0].name }));
     }
   };
 
@@ -356,9 +356,16 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
     try {
       setLoading(true);
       console.log('🔍 [INVOICE-DEBUG] Loading invoice details for ID:', invoiceId);
-      const details = await db.getInvoiceWithDetails(invoiceId);
+      const response = await invoicesApi.getInvoiceDetails(invoiceId);
+
+      if (!response.success || !response.data) {
+        toast.error('Failed to load invoice details');
+        return;
+      }
+
+      const details = response.data;
       console.log('🔍 [INVOICE-DEBUG] Invoice loaded:', details);
-      setInvoice(details);
+      setInvoice(details as any);
 
       // Load return items and check return eligibility after loading invoice
       if (details) {
@@ -366,7 +373,7 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
         await loadReturnItems();
         console.log('🔍 [INVOICE-DEBUG] Checking return eligibility...');
         // Pass the invoice details directly instead of relying on state
-        await checkReturnEligibility(details);
+        await checkReturnEligibility(details as any);
       }
     } catch (error) {
       console.error('Error loading invoice details:', error);
@@ -378,10 +385,17 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
 
   const loadProducts = async () => {
     try {
-      const productList = await db.getAllProducts();
-      setProducts(productList);
+      const response = await productsApi.getProducts();
+      if (response.success && response.data) {
+        setProducts(response.data as any);
+        console.log('✅ Loaded products from API:', response.data.length);
+      } else {
+        console.warn('⚠️ Failed to load products:', response.message);
+        setProducts([]);
+      }
     } catch (error) {
-      console.error('Error loading products:', error);
+      console.error('❌ Error loading products:', error);
+      setProducts([]);
     }
   };
 
@@ -430,7 +444,7 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
           totalPrice: newMiscItem.total_price
         });
 
-        await db.addInvoiceItems(invoiceId, [newMiscItem]);
+        await invoicesApi.addInvoiceItems(invoiceId, [newMiscItem]);
 
         toast.success('Miscellaneous item added successfully');
         setShowAddItem(false);
@@ -542,7 +556,7 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
         pieces: newItemPieces ? parseFloat(newItemPieces) : undefined
       };
 
-      await db.addInvoiceItems(invoiceId, [newItem]);
+      await invoicesApi.addInvoiceItems(invoiceId, [newItem]);
 
       toast.success('Item added successfully');
       setShowAddItem(false);
@@ -591,7 +605,7 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
       }
 
       const parsedQuantity = parseUnit(newQuantity, product.unit_type as any);
-      await db.updateInvoiceItemQuantity(invoiceId, itemId, parsedQuantity.numericValue);
+      await invoicesApi.updateInvoiceItemQuantity(invoiceId, itemId, parsedQuantity.numericValue, newQuantity);
 
       toast.success('Quantity updated');
       setEditingItem(null);
@@ -627,35 +641,10 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
 
       if (isMiscItem) {
         // Handle miscellaneous item unit price update
-        await db.updateMiscellaneousItemUnitPrice({
-          itemId: itemId,
-          invoiceId: invoiceId,
-          newUnitPrice: newUnitPrice,
-          oldUnitPrice: item.unit_price,
-          quantity: item.quantity,
-          miscDescription: item.product_name,
-          invoiceNumber: invoice.bill_number || invoice.invoice_number || '',
-          customerName: invoice.customer_name || '',
-          date: invoice.date || ''
-        });
+        await invoicesApi.updateInvoiceItemUnitPrice(itemId, newUnitPrice);
       } else {
         // Handle regular item unit price update
-        const product = products.find(p => p.id === item.product_id);
-        if (!product) return;
-
-        const parsedQuantity = parseUnit(item.quantity.toString(), product.unit_type as any);
-
-        await db.updateInvoiceItemUnitPrice({
-          itemId: itemId,
-          invoiceId: invoiceId,
-          newUnitPrice: newUnitPrice,
-          oldUnitPrice: item.unit_price,
-          quantity: parsedQuantity.numericValue,
-          itemName: item.product_name,
-          invoiceNumber: invoice.bill_number || invoice.invoice_number || '',
-          customerName: invoice.customer_name || '',
-          date: invoice.date || ''
-        });
+        await invoicesApi.updateInvoiceItemUnitPrice(itemId, newUnitPrice);
       }
 
       toast.success('Unit price updated');
@@ -705,34 +694,16 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
           amount: item.total_price,
           itemData: item
         });
-
-        // Debug: Check entries before deletion
-        await db.debugCheckMiscellaneousLedgerEntries(invoiceId);
       }
 
-      await db.removeInvoiceItems(invoiceId, [itemId]);
+      await invoicesApi.removeInvoiceItems(invoiceId, [itemId]);
 
-      // After removing the item, check if ledger deletion was successful
       if (isMiscItem) {
-        // Debug: Check entries after deletion
-        const remainingEntries = await db.debugCheckMiscellaneousLedgerEntries(invoiceId);
-
-        if (remainingEntries.length === 0) {
-          console.log(`✅ [MISC-CLEANUP] All miscellaneous item ledger entries successfully removed`);
-          toast.success('Miscellaneous item removed (daily ledger entry also deleted)');
-        } else {
-          console.warn(`⚠️ [MISC-CLEANUP] ${remainingEntries.length} ledger entries still remain after deletion`);
-          toast.error('Item removed from invoice, but some ledger entries may still exist');
-        }
+        toast.success('Miscellaneous item removed');
       } else {
         toast.success('Item removed');
       }
 
-      // Add a small delay to ensure database operations are complete
-      if (isMiscItem) {
-        await new Promise(resolve => setTimeout(resolve, 500));
-        console.log(`🎫 [MISC-DELETE] Deletion complete for item ${itemId}`);
-      }
       await loadInvoiceDetails();
 
       if (onUpdate) {
@@ -786,7 +757,12 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
         totalItems: invoice.items?.length || 0
       });
 
-      await db.deleteInvoice(invoiceId);
+      const response = await invoicesApi.deleteInvoice(invoiceId);
+
+      if (!response.success) {
+        toast.error(response.message || 'Failed to delete invoice');
+        return;
+      }
 
       const successMessage = hasMiscItems
         ? 'Invoice deleted (miscellaneous items also removed from daily ledger)'
@@ -934,7 +910,8 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
   // Calculate net total price for an invoice item
   const loadReturnItems = async () => {
     try {
-      const returns = await db.getReturns({ original_invoice_id: invoiceId });
+      const result = await returnsApi.getReturns({ original_invoice_id: invoiceId });
+      const returns = result.success ? result.data : [];
       const allReturnItems: any[] = [];
 
       returns.forEach((returnRecord: any) => {
@@ -1024,13 +1001,13 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
         for (const item of currentInvoice.items) {
           if (!item.is_misc_item && item.product_id) {
             try {
-              const result = await db.getReturnableQuantity(item.id);
-              returnableQuantities[item.id] = result.returnableQuantity;
+              const result = await returnsApi.getReturnableQuantity(item.id);
+              returnableQuantities[item.id] = result.success ? result.data.returnable_quantity : 0;
               console.log('🔍 [RETURN-DEBUG] Item', item.id, ':', {
                 product_name: item.product_name,
-                original: result.originalQuantity,
-                returned: result.totalReturned,
-                returnable: result.returnableQuantity
+                original: result.data.original_quantity,
+                returned: result.data.returned_quantity,
+                returnable: result.data.returnable_quantity
               });
             } catch (error) {
               console.error(`Error getting returnable quantity for item ${item.id}:`, error);
@@ -1126,8 +1103,8 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
 
   const getReturnableQuantity = async (itemId: number): Promise<number> => {
     try {
-      const result = await db.getReturnableQuantity(itemId);
-      return result.returnableQuantity;
+      const result = await returnsApi.getReturnableQuantity(itemId);
+      return result.success ? result.data.returnable_quantity : 0;
     } catch (error) {
       console.error('Error getting returnable quantity:', error);
       return 0;
@@ -1199,29 +1176,28 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
       const safeReturnQuantity = isNaN(returnQuantity) ? 0 : returnQuantity;
       const totalPrice = safeReturnQuantity * itemUnitPrice;
 
-      const returnData: ReturnData = {
+      const returnData = {
         customer_id: invoice.customer_id,
         customer_name: invoice.customer_name,
         original_invoice_id: invoiceId,
         original_invoice_number: invoice.invoice_number || invoice.bill_number,
+        total_amount: totalPrice,
         items: [{
           product_id: returnModal.item.product_id!,
           product_name: returnModal.item.product_name,
           original_invoice_item_id: returnModal.item.id,
-          original_quantity: returnModal.item.quantity,
+          quantity: returnModal.item.quantity.toString(),
           return_quantity: returnQuantity,
           unit_price: returnModal.item.unit_price,
           total_price: totalPrice,
           unit: returnModal.item.unit || 'piece',
           reason: returnModal.reason
         }],
-        reason: returnModal.reason,
-        settlement_type: returnModal.settlementType,
         notes: returnModal.notes,
         created_by: 'user'
       };
 
-      await db.createReturn(returnData);
+      await returnsApi.createReturn(returnData);
 
       toast.success(
         `Return processed successfully! ${returnModal.settlementType === 'ledger'
@@ -1278,23 +1254,15 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({ invoiceId, onClose, onU
         date: newPayment.date
       };
 
-      console.log('XYZA001-FRONTEND-START =============================== START FRONTEND-DEBUG ===============================');
-      console.log('XYZA002-FRONTEND-DEBUG 🔍 [FRONTEND-DEBUG] Payment data being sent to backend:');
-      console.log('XYZA003-FRONTEND-DEBUG    - Payment Amount:', paymentAmount);
-      console.log('XYZA004-FRONTEND-DEBUG    - New Payment Object:', newPayment);
-      console.log('XYZA005-FRONTEND-DEBUG    - Selected Payment Channel:', selectedPaymentChannel);
-      console.log('XYZA006-FRONTEND-DEBUG    - Final Payment Data:', paymentData);
-      console.log('XYZA007-FRONTEND-DEBUG    - Invoice ID:', invoiceId);
-      console.log('XYZA008-FRONTEND-END =============================== END FRONTEND-DEBUG ===============================');
+      console.log('🔍 [PAYMENT-DEBUG] Payment data being sent to backend:');
+      console.log('   - Payment Amount:', paymentAmount);
+      console.log('   - Selected Payment Channel:', selectedPaymentChannel);
+      console.log('   - Final Payment Data:', paymentData);
+      console.log('   - Invoice ID:', invoiceId);
 
-      console.log('XYZA009-FRONTEND-CALL 🔄 [FRONTEND-DEBUG] About to call db.addInvoicePayment...');
-      console.log('XYZA009B-DB-OBJECT 🔍 [FRONTEND-DEBUG] Database object:', db);
-      console.log('XYZA009C-DB-METHOD 🔍 [FRONTEND-DEBUG] addInvoicePayment method:', db.addInvoicePayment);
-      console.log('XYZA009D-DB-TYPE 🔍 [FRONTEND-DEBUG] typeof addInvoicePayment:', typeof db.addInvoicePayment);
+      await invoicesApi.addInvoicePayment(invoiceId, paymentData);
 
-      await db.addInvoicePayment(invoiceId, paymentData);
-
-      console.log('XYZA010-FRONTEND-SUCCESS ✅ [FRONTEND-DEBUG] Payment submitted successfully to backend');
+      console.log('✅ [PAYMENT-DEBUG] Payment submitted successfully to backend');
 
       toast.success('Payment recorded successfully');
       setShowAddPayment(false);

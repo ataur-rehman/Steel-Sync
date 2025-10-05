@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { db } from '../services/database';
+import { customersApi } from '../services/api/customersApi';
 import { eventBus, BUSINESS_EVENTS } from '../utils/eventBus';
 import { formatCurrency } from '../utils/calculations';
 import { formatTime } from '../utils/formatters';
@@ -23,8 +23,26 @@ const CustomerStatsDashboard: React.FC = () => {
     try {
       setLoading(true);
       setError(null);
-      const data = await db.getCustomerStatsSummary();
-      setStats(data);
+
+      // Call backend API for customer statistics
+      const response = await customersApi.getCustomerStats();
+
+      if (!response.success) {
+        throw new Error(response.message || 'Failed to load statistics');
+      }
+
+      // Map backend API response to component state format
+      const apiStats = response.data;
+      const mappedStats: CustomerStatsData = {
+        totalCustomers: apiStats.total,
+        activeCustomers: apiStats.active,
+        totalOutstanding: apiStats.totalOutstanding,
+        totalPaidUp: apiStats.total - apiStats.withOutstanding, // Customers with zero balance
+        totalReceivables: apiStats.totalOutstanding, // Same as total outstanding
+        averageBalance: apiStats.total > 0 ? apiStats.totalOutstanding / apiStats.total : 0
+      };
+
+      setStats(mappedStats);
       setLastUpdated(new Date());
     } catch (err) {
       console.error('Error fetching customer stats:', err);

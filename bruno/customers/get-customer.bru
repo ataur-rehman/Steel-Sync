@@ -1,0 +1,26 @@
+meta {
+  name: Get Customer by ID
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/customers/{{customerId}}
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.data.id: isDefined
+}
+
+tests {
+  test("should return customer details", function() {
+    const data = res.getBody();
+    expect(data.success).to.equal(true);
+    expect(data.data).to.have.property('id');
+    expect(data.data).to.have.property('name');
+  });
+}

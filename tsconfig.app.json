@@ -25,6 +25,6 @@
   },
   "include": [
     "src",
-    "server/api/productsApi.ts"
+    "src/services/api/productsApi.ts"
   ]
 }

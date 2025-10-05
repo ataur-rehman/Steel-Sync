@@ -1,0 +1,41 @@
+meta {
+  name: Create Customer
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/customers
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "name": "Bruno Test Customer",
+    "phone": "03001234567",
+    "address": "123 Test Street",
+    "cnic": "12345-1234567-1"
+  }
+}
+
+assert {
+  res.status: eq 201
+  res.body.success: eq true
+  res.body.data.name: eq Bruno Test Customer
+}
+
+tests {
+  test("should create customer successfully", function() {
+    const data = res.getBody();
+    expect(data.success).to.equal(true);
+    expect(data.data).to.have.property('id');
+    expect(data.data.name).to.equal('Bruno Test Customer');
+  });
+  
+  test("should return created customer data", function() {
+    const data = res.getBody();
+    expect(data.data).to.have.property('phone');
+    expect(data.data).to.have.property('address');
+  });
+}

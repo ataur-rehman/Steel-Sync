@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 // FRONTEND: Using API layer instead of direct database access
-import { productsApi } from '../../../server/api/productsApi';
+import { productsApi } from '../../services/api/productsApi';
 
 import toast from 'react-hot-toast';
 import {

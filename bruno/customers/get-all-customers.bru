@@ -1,0 +1,32 @@
+meta {
+  name: Get All Customers
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/customers
+  body: none
+  auth: none
+}
+
+params:query {
+  ~search: test
+  ~status: active
+  ~limit: 10
+  ~offset: 0
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.data: isArray
+}
+
+tests {
+  test("should return successful response", function() {
+    const data = res.getBody();
+    expect(data.success).to.equal(true);
+    expect(Array.isArray(data.data)).to.equal(true);
+  });
+}

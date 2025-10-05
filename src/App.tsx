@@ -17,9 +17,9 @@ import AppLayout from './components/layout/AppLayout';
 import ProductListNoRefresh from './components/products/ProductList';
 // TEMPORARY: Commented out unused imports for debugging
 // import CustomerList from './components/customers/CustomerList';
-// import InvoiceForm from './components/billing/InvoiceForm';
-// import InvoiceList from './components/billing/InvoiceList';
-// import InvoiceDetailsPage from './components/billing/InvoiceDetailsPage';
+import InvoiceForm from './components/billing/InvoiceForm';
+import InvoiceList from './components/billing/InvoiceList';
+import InvoiceDetailsPage from './components/billing/InvoiceDetailsPage';
 // import DailyLedger from './components/reports/DailyLedger';
 // import CustomerLedgerViewer from './components/reports/CustomerLedgerViewer';
 // import StockReport from './components/reports/StockReport';
@@ -34,7 +34,6 @@ import ProductListNoRefresh from './components/products/ProductList';
 // import VendorManagement from './components/vendor/VendorManagement';
 // import Returns from "./components/returns/Returns";
 // import RealTimeEventMonitor from './components/common/RealTimeEventMonitor';
-import { ProtectedRoute } from './components/auth/ProtectedRoute';
 // import DatabaseInitPanel from './components/admin/DatabaseInitPanel';
 import toast from 'react-hot-toast';
 import './styles/globals.css';
@@ -47,6 +46,7 @@ import './utils/searchRefreshDebugger'; // Auto-initializes in dev mode
 // import { RestoreDiagnostic } from './components/debug/RestoreDiagnostic';
 // import { SimpleBackupTest } from './components/debug/SimpleBackupTest';
 import { useDisableRightClick } from './hooks/useDisableRightClick';
+import CustomerList from "./components/customers/CustomerList";
 
 function LoginForm() {
   const { login } = useSafeAuth(); // Use safe auth hook to prevent crashes
@@ -262,14 +262,16 @@ function AppContent() {
               <Route path="/dashboard" element={<Navigate to="/products" replace />} />
 
               {/* Products Management - ONLY ACTIVE ROUTES */}
-              <Route path="/products" element={
-                <ProtectedRoute module="products" level="view">
-                  <ProductListNoRefresh />
-                </ProtectedRoute>
-              } />
+              <Route path="/products" element={<ProductListNoRefresh />} />
 
-              {/* Catch-all redirect to products */}
-              <Route path="*" element={<Navigate to="/products" replace />} />
+              {/* Customers Management */}
+              <Route path="/customers" element={<CustomerList />} />
+
+              {/* Billing/Invoicing Routes */}
+              <Route path="/billing/new" element={<InvoiceForm />} />
+              <Route path="/billing/list" element={<InvoiceList />} />
+              <Route path="/billing/invoice/:id" element={<InvoiceDetailsPage />} />
+
             </Routes>
           </AppLayout>
         </NavigationProvider>
