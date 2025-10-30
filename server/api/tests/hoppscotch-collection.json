@@ -1,0 +1,190 @@
+{
+  "v": 1,
+  "name": "Backend API Tests",
+  "folders": [
+    {
+      "v": 1,
+      "name": "Customers",
+      "requests": [
+        {
+          "v": "1",
+          "endpoint": "{{baseUrl}}/api/customers",
+          "name": "Get All Customers",
+          "method": "GET",
+          "headers": [],
+          "params": [],
+          "auth": {
+            "authType": "none"
+          },
+          "tests": "pm.test('Status is 200', () => { pm.expect(pm.response.status).to.equal(200) })",
+          "preRequestScript": ""
+        },
+        {
+          "v": "1",
+          "endpoint": "{{baseUrl}}/api/customers?search={{searchQuery}}",
+          "name": "Search Customers",
+          "method": "GET",
+          "headers": [],
+          "params": [
+            {
+              "key": "search",
+              "value": "test",
+              "active": true
+            }
+          ],
+          "auth": {
+            "authType": "none"
+          }
+        },
+        {
+          "v": "1",
+          "endpoint": "{{baseUrl}}/api/customers",
+          "name": "Create Customer",
+          "method": "POST",
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": {
+            "contentType": "application/json",
+            "body": "{\n  \"name\": \"Hoppscotch Customer\",\n  \"phone\": \"03001234567\",\n  \"address\": \"Test Address\"\n}"
+          },
+          "auth": {
+            "authType": "none"
+          }
+        },
+        {
+          "v": "1",
+          "endpoint": "{{baseUrl}}/api/customers/{{customerId}}",
+          "name": "Get Customer by ID",
+          "method": "GET",
+          "headers": [],
+          "params": [],
+          "auth": {
+            "authType": "none"
+          }
+        },
+        {
+          "v": "1",
+          "endpoint": "{{baseUrl}}/api/customers/{{customerId}}",
+          "name": "Update Customer",
+          "method": "PUT",
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": {
+            "contentType": "application/json",
+            "body": "{\n  \"name\": \"Updated Customer\"\n}"
+          },
+          "auth": {
+            "authType": "none"
+          }
+        },
+        {
+          "v": "1",
+          "endpoint": "{{baseUrl}}/api/customers/{{customerId}}",
+          "name": "Delete Customer",
+          "method": "DELETE",
+          "headers": [],
+          "params": [],
+          "auth": {
+            "authType": "none"
+          }
+        },
+        {
+          "v": "1",
+          "endpoint": "{{baseUrl}}/api/customers/stats",
+          "name": "Get Customer Stats",
+          "method": "GET",
+          "headers": [],
+          "params": [],
+          "auth": {
+            "authType": "none"
+          }
+        }
+      ]
+    },
+    {
+      "v": 1,
+      "name": "Products",
+      "requests": [
+        {
+          "v": "1",
+          "endpoint": "{{baseUrl}}/api/products",
+          "name": "Get All Products",
+          "method": "GET",
+          "headers": [],
+          "params": [],
+          "auth": {
+            "authType": "none"
+          }
+        },
+        {
+          "v": "1",
+          "endpoint": "{{baseUrl}}/api/products",
+          "name": "Create Product",
+          "method": "POST",
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": {
+            "contentType": "application/json",
+            "body": "{\n  \"name\": \"Test Product\",\n  \"category\": \"test\",\n  \"rate_per_unit\": 100\n}"
+          },
+          "auth": {
+            "authType": "none"
+          }
+        },
+        {
+          "v": "1",
+          "endpoint": "{{baseUrl}}/api/products/{{productId}}",
+          "name": "Update Product",
+          "method": "PUT",
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": {
+            "contentType": "application/json",
+            "body": "{\n  \"name\": \"Updated Product\"\n}"
+          },
+          "auth": {
+            "authType": "none"
+          }
+        },
+        {
+          "v": "1",
+          "endpoint": "{{baseUrl}}/api/products/{{productId}}",
+          "name": "Delete Product",
+          "method": "DELETE",
+          "headers": [],
+          "params": [],
+          "auth": {
+            "authType": "none"
+          }
+        },
+        {
+          "v": "1",
+          "endpoint": "{{baseUrl}}/api/products/categories",
+          "name": "Get Categories",
+          "method": "GET",
+          "headers": [],
+          "params": [],
+          "auth": {
+            "authType": "none"
+          }
+        }
+      ]
+    }
+  ]
+}

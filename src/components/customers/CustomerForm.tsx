@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { useDatabase } from '../../hooks/useDatabase';
+// FRONTEND: Using API layer instead of direct database access
+import { customersApi } from '../../services/api/customersApi';
 
-import type { Customer } from '../../types';
+import type { Customer } from '../../types/api';
 import { toast } from 'react-hot-toast';
 
 // ===== SECURITY VALIDATION UTILITIES =====
@@ -161,8 +162,6 @@ interface CustomerFormProps {
 }
 
 export default function CustomerForm({ customer, onSuccess }: CustomerFormProps) {
-  const { db } = useDatabase();
-
   const [loading, setLoading] = useState(false);
   const [showOptional, setShowOptional] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -268,18 +267,24 @@ export default function CustomerForm({ customer, onSuccess }: CustomerFormProps)
 
     try {
       if (customer) {
-        // Update customer
-        await db.updateCustomer(customer.id, formData);
+        // Update customer via API
+        const response = await customersApi.updateCustomer({
+          id: customer.id,
+          ...formData
+        });
 
-        // Log activity
+        if (!response.success) {
+          throw new Error(response.message || 'Failed to update customer');
+        }
 
         toast.success('Customer updated successfully');
       } else {
-        // Create customer
-        await db.createCustomer(formData);
+        // Create customer via API
+        const response = await customersApi.createCustomer(formData);
 
-        // Log activity
-
+        if (!response.success) {
+          throw new Error(response.message || 'Failed to create customer');
+        }
 
         toast.success('Customer created successfully');
       }

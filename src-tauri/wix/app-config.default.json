@@ -1,0 +1,16 @@
+{
+  "appName": "Ittehad Iron Store",
+  "version": "2.0.0",
+  "database": {
+    "path": "inventory.db",
+    "backupEnabled": true
+  },
+  "ui": {
+    "theme": "light",
+    "language": "en"
+  },
+  "security": {
+    "safeMigrationsEnabled": true,
+    "backupBeforeUpdate": true
+  }
+}

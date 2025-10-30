@@ -1,0 +1,97 @@
+{
+    "$schema": "https://raw.githubusercontent.com/tauri-apps/tauri/dev/core/tauri-config-schema/schema.json",
+    "productName": "Ittehad Iron Store",
+    "version": "2.0.0",
+    "identifier": "com.ittehad.iron-store",
+    "build": {
+        "beforeDevCommand": "npm run dev",
+        "beforeBuildCommand": "npm run build",
+        "frontendDist": "../dist",
+        "devUrl": "http://localhost:1420"
+    },
+    "app": {
+        "windows": [
+            {
+                "fullscreen": false,
+                "resizable": true,
+                "title": "Ittehad Iron Store",
+                "width": 1400,
+                "height": 900,
+                "minWidth": 1200,
+                "minHeight": 800
+            }
+        ],
+        "security": {
+            "csp": null
+        }
+    },
+    "bundle": {
+        "active": true,
+        "targets": [
+            "msi",
+            "nsis"
+        ],
+        "identifier": "com.ittehad.iron-store",
+        "publisher": "Ittehad Iron Store",
+        "icon": [
+            "icons/32x32.png",
+            "icons/128x128.png",
+            "icons/128x128@2x.png",
+            "icons/icon.icns",
+            "icons/icon.ico"
+        ],
+        "resources": [],
+        "externalBin": [],
+        "copyright": "Copyright © 2025 Ittehad Iron Store. All rights reserved.",
+        "category": "Business",
+        "shortDescription": "Complete Business Management System for Iron Store",
+        "longDescription": "Ittehad Iron Store is a comprehensive business management system designed specifically for iron and steel businesses. Features include inventory management, customer ledgers, invoicing, and complete business analytics.",
+        "windows": {
+            "certificateThumbprint": null,
+            "digestAlgorithm": "sha256",
+            "timestampUrl": "",
+            "tsp": false,
+            "wix": {
+                "language": "en-US",
+                "template": "main.wxs",
+                "fragmentPaths": [
+                    "fragments"
+                ],
+                "componentGroupRefs": [
+                    "CustomComponents"
+                ],
+                "componentRefs": [],
+                "featureGroupRefs": [],
+                "featureRefs": [],
+                "mergeRefs": [],
+                "skipWebviewInstall": false,
+                "license": "license.rtf",
+                "enableElevatedUpdateTask": true,
+                "bannerPath": "banner.bmp",
+                "dialogImagePath": "dialog.bmp"
+            },
+            "nsis": {
+                "template": "installer.nsi",
+                "license": "license.txt",
+                "headerImage": "header.bmp",
+                "sidebarImage": "sidebar.bmp",
+                "installerIcon": "icons/icon.ico",
+                "installMode": "perMachine",
+                "languages": [
+                    "English"
+                ],
+                "displayLanguageSelector": false
+            }
+        }
+    },
+    "plugins": {
+        "updater": {
+            "active": true,
+            "endpoints": [
+                "https://releases.ittehad-iron-store.com/{{target}}/{{arch}}/{{current_version}}"
+            ],
+            "dialog": true,
+            "pubkey": "YOUR_PUBLIC_KEY_HERE"
+        }
+    }
+}

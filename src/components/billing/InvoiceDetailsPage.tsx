@@ -1,7 +1,7 @@
 import { useParams, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import InvoiceDetails from './InvoiceDetails';
-import { db } from '../../services/database';
+import { invoicesApi } from '../../services/api/invoicesApi';
 
 export default function InvoiceDetailsPage() {
   const { id } = useParams<{ id: string }>();
@@ -27,8 +27,9 @@ export default function InvoiceDetailsPage() {
   const loadInvoiceAndSetMode = async (invoiceId: number) => {
     try {
       setLoading(true);
-      const invoice = await db.getInvoiceWithDetails(invoiceId);
-      if (invoice) {
+      const result = await invoicesApi.getInvoiceDetails(invoiceId);
+      if (result.success && result.data) {
+        const invoice = result.data;
         // Set mode based on payment status
         // Edit mode: for unpaid invoices (remaining_balance > 0)
         // View mode: for fully paid invoices (remaining_balance === 0)

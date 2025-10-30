@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { db } from '../../services/database';
+import { invoicesApi } from '../../services/api/invoicesApi';
+import { customersApi } from '../../services/api/customersApi';
 import toast from 'react-hot-toast';
 import InvoiceDetails from './InvoiceDetails';
 import Modal from '../common/Modal';
@@ -53,7 +54,6 @@ import {
   AlertCircle,
   CheckCircle,
   Clock,
-  Printer,
   Package,
   Trash2,
 
@@ -73,26 +73,8 @@ import {
   FilterX
 } from 'lucide-react';
 
-// TypeScript interfaces - KEEPING YOUR ORIGINAL INTERFACES
-interface Invoice {
-  id: number;
-  bill_number: string;
-  customer_id: number;
-  customer_name: string;
-  customer_phone?: string;
-  customer_address?: string;
-  subtotal: number;
-  discount: number;
-  discount_amount: number;
-  grand_total: number;
-  payment_amount: number;
-  payment_method: string;
-  remaining_balance: number;
-  notes?: string;
-  created_at: string;
-  updated_at: string;
-  items?: any[];
-}
+// TypeScript interfaces - Using API types
+import type { Invoice } from '../../types/api';
 
 interface InvoiceFilters {
   search: string;
@@ -227,7 +209,6 @@ const InvoiceList: React.FC = () => {
 
       if (!loading) setIsFiltering(true); // Show filtering state if not initial load
       if (loading) setLoading(true);
-      await db.initialize();
 
       console.log('🔍 [SORT_DEBUG] Loading data with params:', {
         page: currentPage,
@@ -237,43 +218,46 @@ const InvoiceList: React.FC = () => {
         debouncedSearchTerm
       });
 
-      // OPTIMIZATION: Use paginated query with timeout for large datasets
+      // OPTIMIZATION: Use API with timeout for large datasets
       const loadPromise = Promise.all([
-        db.getInvoicesPaginated(
-          currentPage,
-          itemsPerPage,
-          {
-            search: debouncedSearchTerm, // Use debounced search term
-            customer_id: filters.customer_id,
-            status: filters.status,
-            from_date: filters.from_date,
-            to_date: filters.to_date,
-            payment_method: filters.payment_method
-          },
-          sortField,
-          sortDirection
-        ),
+        invoicesApi.getInvoices({
+          search: debouncedSearchTerm,
+          customer_id: filters.customer_id || undefined,
+          status: filters.status as any,
+          start_date: filters.from_date,
+          end_date: filters.to_date,
+          payment_status: filters.payment_method as any,
+          limit: itemsPerPage,
+          offset: (currentPage - 1) * itemsPerPage,
+          orderBy: sortField as any,
+          orderDirection: sortDirection.toUpperCase() as 'ASC' | 'DESC'
+        }),
         // 🚀 PERFORMANCE: Only load customers when needed for filters
-        filters.customer_id ? db.getAllCustomers() : Promise.resolve([])
+        filters.customer_id ? customersApi.getCustomers() : Promise.resolve({ success: true, data: [] })
       ]);
 
       // Add timeout for very large datasets
       const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('Request timeout - database might be busy')), 30000)
+        setTimeout(() => reject(new Error('Request timeout - server might be busy')), 30000)
       );
 
-      const [paginatedResult, customerList] = await Promise.race([loadPromise, timeoutPromise]) as any;
+      const [invoicesResult, customersResult] = await Promise.race([loadPromise, timeoutPromise]) as any;
 
       // 🚀 PERFORMANCE: Measure data load time
       const dataLoadTime = Date.now() - dataLoadStartTime.current;
 
-      console.log('Loaded paginated invoices:', paginatedResult);
-      setInvoices(paginatedResult.invoices);
-      setTotalRecords(paginatedResult.total);
+      console.log('Loaded invoices from API:', invoicesResult);
+
+      if (invoicesResult.success) {
+        setInvoices(invoicesResult.data);
+        setTotalRecords(invoicesResult.total || invoicesResult.data.length);
+      } else {
+        throw new Error(invoicesResult.message || 'Failed to load invoices');
+      }
 
       // 🚀 PERFORMANCE: Only update customers if we loaded them
-      if (customerList.length > 0) {
-        setCustomers(customerList);
+      if (customersResult.success && customersResult.data.length > 0) {
+        setCustomers(customersResult.data);
       }
 
       // 🚀 PERFORMANCE: Log metrics
@@ -284,7 +268,7 @@ const InvoiceList: React.FC = () => {
         renderTime: renderTime - dataLoadTime,
         dataLoadTime,
         totalTime,
-        recordCount: paginatedResult.invoices.length,
+        recordCount: invoicesResult.data.length,
         timestamp: Date.now()
       });
 
@@ -313,23 +297,26 @@ const InvoiceList: React.FC = () => {
   const refreshData = useCallback(async () => {
     try {
       setRefreshing(true);
-      const paginatedResult = await db.getInvoicesPaginated(
-        currentPage,
-        itemsPerPage,
-        {
-          search: debouncedSearchTerm, // Use debounced search term
-          customer_id: filters.customer_id,
-          status: filters.status,
-          from_date: filters.from_date,
-          to_date: filters.to_date,
-          payment_method: filters.payment_method
-        },
-        sortField,
-        sortDirection
-      );
-      setInvoices(paginatedResult.invoices);
-      setTotalRecords(paginatedResult.total);
-      toast.success('Invoices refreshed');
+      const invoicesResult = await invoicesApi.getInvoices({
+        search: debouncedSearchTerm,
+        customer_id: filters.customer_id || undefined,
+        status: filters.status as any,
+        start_date: filters.from_date,
+        end_date: filters.to_date,
+        payment_status: filters.payment_method as any,
+        limit: itemsPerPage,
+        offset: (currentPage - 1) * itemsPerPage,
+        orderBy: sortField as any,
+        orderDirection: sortDirection.toUpperCase() as 'ASC' | 'DESC'
+      });
+
+      if (invoicesResult.success) {
+        setInvoices(invoicesResult.data);
+        setTotalRecords(invoicesResult.total || invoicesResult.data.length);
+        toast.success('Invoices refreshed');
+      } else {
+        throw new Error(invoicesResult.message || 'Failed to refresh invoices');
+      }
     } catch (error) {
       console.error('Failed to refresh data:', error);
       toast.error('Failed to refresh invoices');
@@ -350,87 +337,17 @@ const InvoiceList: React.FC = () => {
   };
 
   // YOUR ORIGINAL viewInvoiceStockImpact function
+  // TODO: Implement stock movements API endpoint
   const viewInvoiceStockImpact = async (invoiceId: number) => {
-    try {
-      setLoading(true);
-
-      const movements = await db.getStockMovements({
-        reference_type: 'invoice',
-        reference_id: invoiceId
-      });
-
-      if (movements.length === 0) {
-        toast('No stock movements found for this invoice', {
-          icon: 'ℹ️',
-          style: {
-            background: '#3b82f6',
-            color: 'white',
-          }
-        });
-        return;
-      }
-
-      const convertedMovements = await Promise.all(movements.map(async (movement) => {
-        let productUnitType = 'kg-grams';
-        try {
-          const product = await db.getProduct(movement.product_id);
-          if (product && product.unit_type) {
-            productUnitType = product.unit_type;
-          }
-        } catch (error) {
-          console.warn(`Could not get unit type for product ${movement.product_id}, using default kg-grams`);
-        }
-
-        const convertQuantity = (rawQuantity: number | string): string => {
-          // Check if it's already a formatted string with sign (new format)
-          if (typeof rawQuantity === 'string' && (rawQuantity.includes('kg') || rawQuantity.includes('pcs') || rawQuantity.includes('bags'))) {
-            // Already formatted, return as is
-            return rawQuantity;
-          }
-
-          // Legacy numeric conversion for backward compatibility
-          const numericValue = typeof rawQuantity === 'string' ? parseFloat(rawQuantity) : rawQuantity;
-
-          if (productUnitType === 'kg-grams') {
-            const kg = Math.floor(Math.abs(numericValue) / 1000);
-            const grams = Math.abs(numericValue) % 1000;
-            const sign = numericValue < 0 ? '-' : '';
-            return grams > 0 ? `${sign}${kg}kg ${grams}g` : `${sign}${kg}kg`;
-          } else if (productUnitType === 'kg') {
-            const kg = Math.floor(Math.abs(numericValue) / 1000);
-            const grams = Math.abs(numericValue) % 1000;
-            const sign = numericValue < 0 ? '-' : '';
-            return grams > 0 ? `${sign}${kg}.${String(grams).padStart(3, '0')}kg` : `${sign}${kg}kg`;
-          } else if (productUnitType === 'piece') {
-            const sign = numericValue < 0 ? '-' : '';
-            return `${sign}${Math.abs(numericValue)} pcs`;
-          } else if (productUnitType === 'bag') {
-            const sign = numericValue < 0 ? '-' : '';
-            return `${sign}${Math.abs(numericValue)} bags`;
-          } else {
-            return numericValue.toString();
-          }
-        };
-
-        return {
-          ...movement,
-          quantity: convertQuantity(movement.quantity),
-          previous_stock: convertQuantity(movement.previous_stock),
-          new_stock: convertQuantity(movement.new_stock),
-          unit_type: productUnitType
-        };
-      }));
-
-      setInvoiceStockMovements(convertedMovements);
-      setShowStockImpactModal(true);
-
-      console.log('Stock movements for invoice:', convertedMovements);
-    } catch (error) {
-      console.error('Error loading invoice stock impact:', error);
-      toast.error('Failed to load stock impact');
-    } finally {
-      setLoading(false);
-    }
+    toast.error('Stock movements API not yet implemented. Backend support needed.');
+    console.log('Stock movements view requested for invoice:', invoiceId);
+    // TODO: Uncomment when stock movements API is ready
+    /*
+    const response = await stockApi.getStockMovements({
+      reference_type: 'invoice',
+      reference_id: invoiceId
+    });
+    */
   };
 
   // Get status display info - Enhanced for better UI
@@ -448,28 +365,13 @@ const InvoiceList: React.FC = () => {
   };
 
   // YOUR ORIGINAL printInvoice function
-  const printInvoice = async (invoice: Invoice) => {
-    try {
-      console.log('Loading invoice for printing:', invoice.id);
-      const invoiceDetails = await db.getInvoiceDetails(invoice.id);
-      if (invoiceDetails) {
-        setSelectedInvoice(invoiceDetails);
-
-      } else {
-        toast.error('Invoice details not found');
-      }
-    } catch (error) {
-      console.error('Failed to load invoice for printing:', error);
-      toast.error('Failed to load invoice details');
-    }
-  };
 
   // YOUR ORIGINAL viewInvoiceDetails function
   const viewInvoiceDetails = async (invoice: Invoice) => {
     try {
-      const invoiceDetails = await db.getInvoiceDetails(invoice.id);
-      if (invoiceDetails) {
-        setSelectedInvoice(invoiceDetails);
+      const response = await invoicesApi.getInvoiceDetails(invoice.id);
+      if (response.success && response.data) {
+        setSelectedInvoice(response.data as any);
         setInvoiceMode('view');
         setShowInvoiceModal(true);
       } else {
@@ -484,9 +386,9 @@ const InvoiceList: React.FC = () => {
   // Edit invoice details function
   const editInvoiceDetails = async (invoice: Invoice) => {
     try {
-      const invoiceDetails = await db.getInvoiceDetails(invoice.id);
-      if (invoiceDetails) {
-        setSelectedInvoice(invoiceDetails);
+      const response = await invoicesApi.getInvoiceDetails(invoice.id);
+      if (response.success && response.data) {
+        setSelectedInvoice(response.data as any);
         setInvoiceMode('edit');
         setShowInvoiceModal(true);
       } else {
@@ -522,8 +424,12 @@ const InvoiceList: React.FC = () => {
 
     setDeleting(true);
     try {
-      // ✅ Use the enhanced deletion method with payment handling option
-      await db.deleteInvoiceWithValidation(invoiceToDelete.id, paymentHandlingOption);
+      // Use the API delete endpoint (soft delete)
+      const response = await invoicesApi.deleteInvoice(invoiceToDelete.id);
+
+      if (!response.success) {
+        throw new Error(response.message || 'Failed to delete invoice');
+      }
 
       const paymentAmount = parseFloat(invoiceToDelete.payment_amount?.toString() || '0');
       if (paymentAmount > 0) {
@@ -541,7 +447,7 @@ const InvoiceList: React.FC = () => {
 
     } catch (error: any) {
       console.error('Failed to delete invoice:', error);
-      // Show specific error message from database validation
+      // Show specific error message
       const errorMessage = error?.message || 'Failed to delete invoice';
       toast.error(errorMessage);
     } finally {
@@ -1025,13 +931,6 @@ const InvoiceList: React.FC = () => {
                       )}
 
                       <button
-                        onClick={() => printInvoice(invoice)}
-                        className="flex-1 flex items-center justify-center px-3 py-2 text-xs font-medium text-green-600 bg-green-50 rounded-lg hover:bg-green-100 transition-colors"
-                      >
-                        <Printer className="h-3 w-3 mr-1" />
-                        Print
-                      </button>
-                      <button
                         onClick={() => viewInvoiceStockImpact(invoice.id)}
                         className="p-2 text-purple-600 bg-purple-50 rounded-lg hover:bg-purple-100 transition-colors"
                         title="Stock Impact"
@@ -1195,13 +1094,6 @@ const InvoiceList: React.FC = () => {
                                   </button>
                                 )}
 
-                                <button
-                                  onClick={() => printInvoice(invoice)}
-                                  className="p-2 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
-                                  title="Print Invoice"
-                                >
-                                  <Printer className="h-4 w-4" />
-                                </button>
 
                                 <button
                                   onClick={() => viewInvoiceStockImpact(invoice.id)}

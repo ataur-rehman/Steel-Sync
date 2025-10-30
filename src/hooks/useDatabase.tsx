@@ -1,8 +1,8 @@
 import { useContext, createContext, useEffect, useState } from 'react';
-import { DatabaseService, db } from '../services/database';
+import { db } from '../services/database-products';
 
 interface DatabaseContextType {
-  db: DatabaseService;
+  db: typeof db;
   initialized: boolean;
 }
 

@@ -1,0 +1,297 @@
+###############################################################################
+# CUSTOMERS API - TEST SUITE
+# Backend API Testing with REST Client (VS Code Extension)
+# 
+# Install: "REST Client" extension by Huachao Mao
+# Usage: Click "Send Request" above each request
+# 
+# Base URL: http://localhost:3001
+# Make sure server is running: npm run server:dev
+###############################################################################
+
+@baseUrl = http://localhost:3001
+@customerId = 1
+
+### ============================================
+### HEALTH CHECK
+### ============================================
+
+### Test: Server Health Check
+GET {{baseUrl}}/health
+Accept: application/json
+
+### ============================================
+### GET ALL CUSTOMERS
+### ============================================
+
+### Test: Get All Customers (No filters)
+GET {{baseUrl}}/api/customers
+Accept: application/json
+
+### Test: Get Customers with Search
+GET {{baseUrl}}/api/customers?search=ali
+Accept: application/json
+
+### Test: Get Customers with Balance Filter (Outstanding)
+GET {{baseUrl}}/api/customers?balanceFilter=outstanding
+Accept: application/json
+
+### Test: Get Customers with Balance Filter (Clear)
+GET {{baseUrl}}/api/customers?balanceFilter=clear
+Accept: application/json
+
+### Test: Get Customers with Pagination
+GET {{baseUrl}}/api/customers?limit=10&offset=0
+Accept: application/json
+
+### Test: Get Customers with Sorting (Name ASC)
+GET {{baseUrl}}/api/customers?orderBy=name&orderDirection=ASC
+Accept: application/json
+
+### Test: Get Customers with Sorting (Balance DESC)
+GET {{baseUrl}}/api/customers?orderBy=balance&orderDirection=DESC
+Accept: application/json
+
+### Test: Get Active Customers Only
+GET {{baseUrl}}/api/customers?status=active
+Accept: application/json
+
+### Test: Get Inactive Customers Only
+GET {{baseUrl}}/api/customers?status=inactive
+Accept: application/json
+
+### Test: Complex Query (Search + Filter + Pagination + Sorting)
+GET {{baseUrl}}/api/customers?search=khan&balanceFilter=outstanding&limit=5&offset=0&orderBy=created_at&orderDirection=DESC
+Accept: application/json
+
+### ============================================
+### GET SINGLE CUSTOMER
+### ============================================
+
+### Test: Get Customer by ID (Valid)
+GET {{baseUrl}}/api/customers/{{customerId}}
+Accept: application/json
+
+### Test: Get Customer by ID (Non-existent)
+GET {{baseUrl}}/api/customers/99999
+Accept: application/json
+
+### Test: Get Customer by ID (Invalid - should return 400)
+GET {{baseUrl}}/api/customers/invalid
+Accept: application/json
+
+### ============================================
+### CREATE CUSTOMER
+### ============================================
+
+### Test: Create Customer (All fields)
+POST {{baseUrl}}/api/customers
+Content-Type: application/json
+
+{
+  "name": "Test Customer Full",
+  "phone": "03001234567",
+  "address": "123 Test Street, Lahore",
+  "cnic": "12345-1234567-1"
+}
+
+### Test: Create Customer (Minimal - Name only)
+POST {{baseUrl}}/api/customers
+Content-Type: application/json
+
+{
+  "name": "Test Customer Minimal"
+}
+
+### Test: Create Customer (With Phone only)
+POST {{baseUrl}}/api/customers
+Content-Type: application/json
+
+{
+  "name": "Test Customer Phone",
+  "phone": "03009876543"
+}
+
+### Test: Create Customer - VALIDATION ERROR (Empty name)
+POST {{baseUrl}}/api/customers
+Content-Type: application/json
+
+{
+  "name": "",
+  "phone": "03001234567"
+}
+
+### Test: Create Customer - VALIDATION ERROR (No name)
+POST {{baseUrl}}/api/customers
+Content-Type: application/json
+
+{
+  "phone": "03001234567",
+  "address": "Test Address"
+}
+
+### Test: Create Customer - VALIDATION ERROR (Name too short)
+POST {{baseUrl}}/api/customers
+Content-Type: application/json
+
+{
+  "name": "A"
+}
+
+### Test: Create Customer - VALIDATION ERROR (Name too long - 101+ chars)
+POST {{baseUrl}}/api/customers
+Content-Type: application/json
+
+{
+  "name": "This is a very long name that exceeds one hundred characters to test the validation logic properly okay"
+}
+
+### ============================================
+### UPDATE CUSTOMER
+### ============================================
+
+### Test: Update Customer (Full update)
+PUT {{baseUrl}}/api/customers/{{customerId}}
+Content-Type: application/json
+
+{
+  "name": "Updated Customer Name",
+  "phone": "03111111111",
+  "address": "Updated Address",
+  "cnic": "54321-7654321-1"
+}
+
+### Test: Update Customer (Partial - Name only)
+PUT {{baseUrl}}/api/customers/{{customerId}}
+Content-Type: application/json
+
+{
+  "name": "Partially Updated Name"
+}
+
+### Test: Update Customer (Partial - Phone only)
+PUT {{baseUrl}}/api/customers/{{customerId}}
+Content-Type: application/json
+
+{
+  "phone": "03222222222"
+}
+
+### Test: Update Customer (Mark as Inactive)
+PUT {{baseUrl}}/api/customers/{{customerId}}
+Content-Type: application/json
+
+{
+  "status": "inactive"
+}
+
+### Test: Update Customer (Mark as Active)
+PUT {{baseUrl}}/api/customers/{{customerId}}
+Content-Type: application/json
+
+{
+  "status": "active"
+}
+
+### Test: Update Customer - VALIDATION ERROR (Empty name)
+PUT {{baseUrl}}/api/customers/{{customerId}}
+Content-Type: application/json
+
+{
+  "name": ""
+}
+
+### Test: Update Customer - VALIDATION ERROR (Invalid status)
+PUT {{baseUrl}}/api/customers/{{customerId}}
+Content-Type: application/json
+
+{
+  "status": "invalid_status"
+}
+
+### Test: Update Customer - ERROR (Non-existent ID)
+PUT {{baseUrl}}/api/customers/99999
+Content-Type: application/json
+
+{
+  "name": "Test Update"
+}
+
+### ============================================
+### DELETE CUSTOMER (SOFT DELETE)
+### ============================================
+
+### Test: Soft Delete Customer (Valid ID)
+DELETE {{baseUrl}}/api/customers/{{customerId}}
+Accept: application/json
+
+### Test: Soft Delete Customer - ERROR (Non-existent ID)
+DELETE {{baseUrl}}/api/customers/99999
+Accept: application/json
+
+### Test: Soft Delete Customer - ERROR (Invalid ID)
+DELETE {{baseUrl}}/api/customers/invalid
+Accept: application/json
+
+### ============================================
+### DELETE CUSTOMER (PERMANENT)
+### ============================================
+
+### Test: Permanent Delete Customer (Valid ID)
+# WARNING: This permanently removes the customer from database
+DELETE {{baseUrl}}/api/customers/{{customerId}}/permanent
+Accept: application/json
+
+### Test: Permanent Delete Customer - ERROR (Non-existent ID)
+DELETE {{baseUrl}}/api/customers/99999/permanent
+Accept: application/json
+
+### Test: Permanent Delete Customer - ERROR (Customer with invoices)
+# Should return error if customer has associated invoices
+DELETE {{baseUrl}}/api/customers/1/permanent
+Accept: application/json
+
+### ============================================
+### GET CUSTOMER STATISTICS
+### ============================================
+
+### Test: Get Customer Statistics
+GET {{baseUrl}}/api/customers/stats
+Accept: application/json
+
+### ============================================
+### EDGE CASES & ERROR HANDLING
+### ============================================
+
+### Test: Invalid HTTP Method (should return 404)
+PATCH {{baseUrl}}/api/customers
+Accept: application/json
+
+### Test: Malformed JSON (should return 400)
+POST {{baseUrl}}/api/customers
+Content-Type: application/json
+
+{
+  "name": "Test,
+  "invalid": json
+}
+
+### Test: Missing Content-Type Header
+POST {{baseUrl}}/api/customers
+
+{
+  "name": "Test Customer"
+}
+
+### Test: Very Large Request (stress test)
+POST {{baseUrl}}/api/customers
+Content-Type: application/json
+
+{
+  "name": "Test Customer",
+  "address": "Very long address that contains a lot of text to test the validation and ensure that the system can handle larger payloads without crashing or causing performance issues in the backend server"
+}
+
+###############################################################################
+# END OF CUSTOMERS API TEST SUITE
+###############################################################################

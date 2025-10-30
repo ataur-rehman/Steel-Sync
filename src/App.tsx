@@ -1,6 +1,6 @@
 import React from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import VendorDetail from './components/vendor/VendorDetail';
+// import VendorDetail from './components/vendor/VendorDetail';
 import { Toaster } from 'react-hot-toast';
 import { useAuth } from './hooks/useAuth';
 import { useSafeAuth } from './hooks/withAuth';
@@ -13,41 +13,40 @@ import LoadingAnimation from './components/common/LoadingAnimation';
 import InitialLoading from './components/common/InitialLoading';
 import { useAppPreloader } from './hooks/useAppPreloader';
 import AppLayout from './components/layout/AppLayout';
-import Dashboard from './components/dashboard/Dashboard';
-import ProductListNoRefresh from './components/products/ProductListNoRefresh';
-import CustomerList from './components/customers/CustomerList';
+// import Dashboard from './components/dashboard/Dashboard';
+import ProductListNoRefresh from './components/products/ProductList';
+// TEMPORARY: Commented out unused imports for debugging
+// import CustomerList from './components/customers/CustomerList';
 import InvoiceForm from './components/billing/InvoiceForm';
 import InvoiceList from './components/billing/InvoiceList';
 import InvoiceDetailsPage from './components/billing/InvoiceDetailsPage';
-import DailyLedger from './components/reports/DailyLedger';
-import CustomerLedgerViewer from './components/reports/CustomerLedgerViewer';
-import StockReport from './components/reports/StockReport';
-import StockHistory from './components/reports/StockHistory';
-import RootCauseAnalysis from './components/RootCauseAnalysis';
-
-import StockReceivingListNoRefresh from './components/stock/StockReceivingListNoRefresh';
-import StockReceivingNew from './components/stock/StockReceivingNew';
-import PaymentChannelManagement from './components/payment/PaymentChannelManagementPermanent';
-import DataIntegrityManager from './components/admin/DataIntegrityManager';
-import StaffManagementIntegrated from './components/staff/StaffManagementIntegrated';
-import SimpleFinanceDashboard from './components/finance/SimpleFinanceDashboard';
-import VendorManagement from './components/vendor/VendorManagement';
-import Returns from "./components/returns/Returns";
-
-import RealTimeEventMonitor from './components/common/RealTimeEventMonitor';
-import { ProtectedRoute } from './components/auth/ProtectedRoute';
-import DatabaseInitPanel from './components/admin/DatabaseInitPanel';
+// import DailyLedger from './components/reports/DailyLedger';
+// import CustomerLedgerViewer from './components/reports/CustomerLedgerViewer';
+// import StockReport from './components/reports/StockReport';
+// import StockHistory from './components/reports/StockHistory';
+// import RootCauseAnalysis from './components/RootCauseAnalysis';
+// import StockReceivingListNoRefresh from './components/stock/StockReceivingListNoRefresh';
+// import StockReceivingNew from './components/stock/StockReceivingNew';
+// import PaymentChannelManagement from './components/payment/PaymentChannelManagementPermanent';
+// import DataIntegrityManager from './components/admin/DataIntegrityManager';
+// import StaffManagementIntegrated from './components/staff/StaffManagementIntegrated';
+// import SimpleFinanceDashboard from './components/finance/SimpleFinanceDashboard';
+// import VendorManagement from './components/vendor/VendorManagement';
+// import Returns from "./components/returns/Returns";
+// import RealTimeEventMonitor from './components/common/RealTimeEventMonitor';
+// import DatabaseInitPanel from './components/admin/DatabaseInitPanel';
 import toast from 'react-hot-toast';
 import './styles/globals.css';
-import StockReceivingDetail from './components/stock/StockReceivingDetail';
-import StockReceivingPayment from "./components/stock/StockReceivingPayment";
-import { Activity } from 'lucide-react';
+// import StockReceivingDetail from './components/stock/StockReceivingDetail';
+// import StockReceivingPayment from "./components/stock/StockReceivingPayment";
+// import { Activity } from 'lucide-react'; // TEMPORARILY DISABLED
 import './utils/searchRefreshDebugger'; // Auto-initializes in dev mode
-import { ProductionBackupDashboard } from './components/backup/ProductionBackupDashboard';
-import { EmergencyCleanup } from './components/debug/EmergencyCleanup';
-import { RestoreDiagnostic } from './components/debug/RestoreDiagnostic';
-import { SimpleBackupTest } from './components/debug/SimpleBackupTest';
+// import { ProductionBackupDashboard } from './components/backup/ProductionBackupDashboard';
+// import { EmergencyCleanup } from './components/debug/EmergencyCleanup';
+// import { RestoreDiagnostic } from './components/debug/RestoreDiagnostic';
+// import { SimpleBackupTest } from './components/debug/SimpleBackupTest';
 import { useDisableRightClick } from './hooks/useDisableRightClick';
+import CustomerList from "./components/customers/CustomerList";
 
 function LoginForm() {
   const { login } = useSafeAuth(); // Use safe auth hook to prevent crashes
@@ -154,7 +153,7 @@ function LoginForm() {
 
 function AppContent() {
   const { user } = useAuth();
-  const [showEventMonitor, setShowEventMonitor] = React.useState(false);
+  // const [showEventMonitor, setShowEventMonitor] = React.useState(false); // TEMPORARILY DISABLED
   const [showInitialLoading, setShowInitialLoading] = React.useState(true);
   const [showLoginLoadingAnimation, setShowLoginLoadingAnimation] = React.useState(false);
   const [appFullyReady, setAppFullyReady] = React.useState(false);
@@ -200,18 +199,18 @@ function AppContent() {
     setShowLoginLoadingAnimation(false);
   }, [appFullyReady]);
 
-  // Show event monitor in development mode with Ctrl+Shift+E
-  React.useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.shiftKey && e.key === 'E') {
-        e.preventDefault();
-        setShowEventMonitor(true);
-      }
-    };
+  // Show event monitor in development mode with Ctrl+Shift+E - TEMPORARILY DISABLED
+  // React.useEffect(() => {
+  //   const handleKeyDown = (e: KeyboardEvent) => {
+  //     if (e.ctrlKey && e.shiftKey && e.key === 'E') {
+  //       e.preventDefault();
+  //       setShowEventMonitor(true);
+  //     }
+  //   };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  //   window.addEventListener('keydown', handleKeyDown);
+  //   return () => window.removeEventListener('keydown', handleKeyDown);
+  // }, []);
 
   // Show initial loading screen (5 seconds)
   if (showInitialLoading) {
@@ -244,8 +243,8 @@ function AppContent() {
       <Router key={user?.id || 'no-user'}>
         <NavigationProvider>
           <AppLayout>
-            {/* Development tool: Event Monitor Button (only in development) */}
-            {import.meta.env.DEV && (
+            {/* Development tool: Event Monitor Button (only in development) - TEMPORARILY DISABLED */}
+            {/* import.meta.env.DEV && (
               <button
                 onClick={() => setShowEventMonitor(true)}
                 className="fixed bottom-4 right-4 z-40 rounded-full bg-green-600 p-3 text-white shadow-lg hover:bg-green-700 transition-colors"
@@ -253,339 +252,38 @@ function AppContent() {
               >
                 <Activity className="h-5 w-5" />
               </button>
-            )}
+            ) */}
 
             <Routes>
-              {/* Dashboard - Enhanced with drill-down capabilities */}
-              <Route path="/" element={
-                <>
+              {/* TEMPORARY: All routes disabled except products for debugging */}
 
-                  <Dashboard />
-                </>
-              } />
-              <Route path="/dashboard" element={
-                <>
+              {/* Redirect root to products */}
+              <Route path="/" element={<Navigate to="/products" replace />} />
+              <Route path="/dashboard" element={<Navigate to="/products" replace />} />
 
-                  <Dashboard />
-                </>
-              } />
+              {/* Products Management - ONLY ACTIVE ROUTES */}
+              <Route path="/products" element={<ProductListNoRefresh />} />
 
-              {/* Products Management */}
-              <Route path="/products" element={
-                <ProtectedRoute module="products" level="view">
-                  <ProductListNoRefresh />
-                </ProtectedRoute>
-              } />
+              {/* Customers Management */}
+              <Route path="/customers" element={<CustomerList />} />
 
+              {/* Billing/Invoicing Routes */}
+              <Route path="/billing/new" element={<InvoiceForm />} />
+              <Route path="/billing/list" element={<InvoiceList />} />
+              <Route path="/billing/invoice/:id" element={<InvoiceDetailsPage />} />
 
-              {/* Customer Management with Deep Linking */}
-              <Route path="/customers" element={
-                <ProtectedRoute module="customers" level="view">
-                  <CustomerList />
-                </ProtectedRoute>
-              } />
-              <Route path="/customers/new" element={
-                <ProtectedRoute module="customers" level="edit">
-                  <div className="p-6">
-                    <h2 className="text-2xl font-bold text-gray-900 mb-4">Add New Customer</h2>
-                    <p className="text-gray-600">Customer creation form will be implemented here.</p>
-                  </div>
-                </ProtectedRoute>
-              } />
-              <Route path="/customers/:id" element={
-                <ProtectedRoute module="customers" level="view">
-                  <CustomerLedgerViewer />
-                </ProtectedRoute>
-              } />
-              <Route path="/customers/:id/edit" element={
-                <ProtectedRoute module="customers" level="edit">
-                  <div className="p-6">
-                    <h2 className="text-2xl font-bold text-gray-900 mb-4">Edit Customer</h2>
-                    <p className="text-gray-600">Customer edit form will be implemented here.</p>
-                  </div>
-                </ProtectedRoute>
-              } />
-              <Route path="/customers/:id/ledger" element={
-                <ProtectedRoute module="customers" level="view">
-                  <CustomerLedgerViewer />
-                </ProtectedRoute>
-              } />
-
-              {/* Billing System with Full Traceability */}
-              <Route path="/billing/new" element={
-                <ProtectedRoute module="sales" level="edit">
-                  <InvoiceForm />
-                </ProtectedRoute>
-              } />
-              <Route path="/billing/edit/:id" element={
-                <ProtectedRoute module="sales" level="edit">
-                  <InvoiceForm />
-                </ProtectedRoute>
-              } />
-              <Route path="/billing/list" element={
-                <ProtectedRoute module="reports" level="view">
-                  <InvoiceList />
-                </ProtectedRoute>
-              } />
-              <Route path="/billing/view/:id" element={
-                <ProtectedRoute module="sales" level="view">
-                  <InvoiceDetailsPage />
-                </ProtectedRoute>
-              } />
-
-
-              <Route path="/stock/receiving/:id/add-payment" element={
-                <ProtectedRoute module="inventory" level="edit">
-                  <StockReceivingPayment />
-                </ProtectedRoute>
-              } />
-
-              {/* Returns with Original Invoice Linking */}
-              <Route path="/returns" element={<Returns />} />
-              <Route path="/returns/new" element={
-                <div className="p-6">
-                  <h2 className="text-2xl font-bold text-gray-900 mb-4">Process Return</h2>
-                  <p className="text-gray-600">Return processing form will be implemented here.</p>
-                </div>
-              } />
-              <Route path="/returns/:id" element={
-                <div className="p-6">
-                  <h2 className="text-2xl font-bold text-gray-900 mb-4">Return Details</h2>
-                  <p className="text-gray-600">Return details with original invoice & customer links will be implemented here.</p>
-                </div>
-              } />
-
-              {/* Reports with Drill-down Capabilities */}
-              <Route path="/reports/daily" element={
-                <ProtectedRoute module="reports" level="view">
-                  <DailyLedger />
-                </ProtectedRoute>
-              } />
-              <Route path="/reports/customer-ledger" element={
-                <ProtectedRoute module="reports" level="view">
-                  <CustomerList />
-                </ProtectedRoute>
-              } />
-              <Route path="/reports/stock" element={
-                <ProtectedRoute module="reports" level="view">
-                  <StockReport />
-                </ProtectedRoute>
-              } />
-              <Route path="/reports/stock-details/:productId" element={
-                <ProtectedRoute module="reports" level="view">
-                  <StockHistory />
-                </ProtectedRoute>
-              } />
-              <Route path="/reports/stock-history/:productId" element={
-                <ProtectedRoute module="reports" level="view">
-                  <StockHistory />
-                </ProtectedRoute>
-              } />
-
-              {/* Balance Diagnostic Tool */}
-              <Route path="/debug/balance" element={
-                <ProtectedRoute module="reports" level="view">
-                  <RootCauseAnalysis />
-                </ProtectedRoute>
-              } />
-
-
-              {/* Enhanced Customer Management */}
-
-
-              {/* Payment Channel Management */}
-              <Route path="/payment-channels" element={
-                <ProtectedRoute module="payments" level="view">
-                  <PaymentChannelManagement />
-                </ProtectedRoute>
-              } />
-
-              <Route path="/payment/channels" element={
-                <ProtectedRoute module="payments" level="view">
-                  <PaymentChannelManagement />
-                </ProtectedRoute>
-              } />
-
-
-              {/* Integrated Staff & Salary Management */}
-              <Route path="/staff" element={
-                <ProtectedRoute module="user_management" level="view">
-                  <StaffManagementIntegrated />
-                </ProtectedRoute>
-              } />
-
-              {/* Redirect old salary route to integrated staff management */}
-              <Route path="/staff-salary" element={<Navigate to="/staff" replace />} />
-
-
-
-              {/* Data Integrity Manager (Admin Only) */}
-              <Route path="/admin/data-integrity" element={
-                <ProtectedRoute module="audit" level="view">
-                  <DataIntegrityManager />
-                </ProtectedRoute>
-              } />
-
-              {/* Backup & Restore Dashboard */}
-              <Route path="/backup" element={
-                <ProtectedRoute module="audit" level="view">
-                  <ProductionBackupDashboard />
-                </ProtectedRoute>
-              } />
-
-              {/* Backup System Test */}
-              <Route path="/backup-test" element={
-                <SimpleBackupTest />
-              } />
-
-              {/* Emergency Cleanup */}
-              <Route path="/emergency-cleanup" element={
-                <EmergencyCleanup />
-              } />
-
-              {/* Restore Diagnostic */}
-              <Route path="/restore-diagnostic" element={
-                <RestoreDiagnostic />
-              } />
-
-              {/* Simple Finance Dashboard */}
-              <Route path="/finance" element={
-                <ProtectedRoute module="reports" level="view">
-                  <SimpleFinanceDashboard />
-                </ProtectedRoute>
-              } />
-
-              {/* Product Movement Details */}
-
-              <Route path="/stock/receiving/:id" element={
-                <ProtectedRoute module="inventory" level="view">
-                  <StockReceivingDetail />
-                </ProtectedRoute>
-              } />
-              {/* Stock Management */}
-              <Route path="/stock/receiving" element={
-                <ProtectedRoute module="inventory" level="view">
-                  <StockReceivingListNoRefresh />
-                </ProtectedRoute>
-              } />
-              <Route path="/stock/receiving/new" element={
-                <ProtectedRoute module="inventory" level="edit">
-                  <StockReceivingNew />
-                </ProtectedRoute>
-              } />
-
-              {/* Vendor Management */}
-              <Route path="/vendors" element={
-                <ProtectedRoute module="vendors" level="view">
-                  <VendorManagement />
-                </ProtectedRoute>
-              } />
-              <Route path="/vendors/:id" element={
-                <ProtectedRoute module="vendors" level="view">
-                  <VendorDetail />
-                </ProtectedRoute>
-              } />
-              <Route path="/vendors/edit/:id" element={
-                <ProtectedRoute module="vendors" level="edit">
-                  <div className="p-6">
-                    <h2 className="text-2xl font-bold text-gray-900 mb-4">Edit Vendor</h2>
-                    <p className="text-gray-600">Vendor edit form will be implemented here.</p>
-                  </div>
-                </ProtectedRoute>
-              } />
-
-
-              {/* Activity Timeline */}
-              <Route path="/activity" element={
-                <div className="p-6">
-                  <h2 className="text-2xl font-bold text-gray-900 mb-4">Activity Timeline</h2>
-                  <p className="text-gray-600">Global activity timeline with entity links will be implemented here.</p>
-                </div>
-              } />
-
-
-
-
-              {/* Notification Test (for development) */}
-              <Route path="/settings/notifications/test" element={
-                <div className="p-6">
-                  <h2 className="text-2xl font-bold text-gray-900 mb-4">Notification Test</h2>
-                  <div className="space-y-4">
-                    <button
-                      onClick={() => {
-                        import('./services/notifications').then(({ notificationService }) => {
-                          notificationService.createNotification({
-                            id: 'test-notification',
-                            type: 'system_alert',
-                            category: 'system',
-                            title: 'Test Notification',
-                            message: 'This is a test notification to verify the system is working correctly.',
-                            priority: 'medium',
-                            actionUrl: '/dashboard',
-                            actionText: 'Go to Dashboard'
-                          });
-                        });
-                      }}
-                      className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
-                    >
-                      Create Test Notification
-                    </button>
-                    <button
-                      onClick={() => {
-                        import('./services/notifications').then(({ notificationService }) => {
-                          notificationService.notifyProductLowStock('test-product', 'Test Product', 2, 5);
-                        });
-                      }}
-                      className="px-4 py-2 bg-orange-600 text-white rounded-md hover:bg-orange-700"
-                    >
-                      Test Low Stock Alert
-                    </button>
-                    <button
-                      onClick={() => {
-                        import('./services/notifications').then(({ notificationService }) => {
-                          notificationService.notifyCustomerHighBalance('test-customer', 'Test Customer', 75000);
-                        });
-                      }}
-                      className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700"
-                    >
-                      Test High Balance Alert
-                    </button>
-                  </div>
-                </div>
-              } />
-
-              {/* Database Debug Tools */}
-
-
-              {/* Database Initialization (Public Access) */}
-              <Route path="/init-db" element={
-                <div className="min-h-screen bg-gray-50 p-6">
-                  <div className="max-w-4xl mx-auto">
-                    <div className="mb-6">
-                      <h1 className="text-3xl font-bold text-gray-900">Database Initialization</h1>
-                      <p className="text-gray-600">Initialize the database tables for the Steel Store Management System</p>
-                    </div>
-                    <DatabaseInitPanel />
-                  </div>
-                </div>
-              } />
-
-
-
-              {/* Catch-all redirect */}
-              <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </AppLayout>
         </NavigationProvider>
       </Router>
 
-      {/* Real-Time Event Monitor for Development */}
-      {import.meta.env.DEV && (
+      {/* Real-Time Event Monitor for Development - TEMPORARILY DISABLED */}
+      {/* import.meta.env.DEV && (
         <RealTimeEventMonitor
           isOpen={showEventMonitor}
           onClose={() => setShowEventMonitor(false)}
         />
-      )}
+      ) */}
     </>
   );
 }

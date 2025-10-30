@@ -19,7 +19,15 @@
     "tauri-build-debug": "tauri build --debug",
     "build-production": "npm run build && tauri build",
     "build-installer": "tauri build --target x86_64-pc-windows-msvc",
-    "build-portable": "tauri build --config src-tauri/tauri.portable.conf.json"
+    "build-portable": "tauri build --config src-tauri/tauri.portable.conf.json",
+    "setup": "node setup.js",
+    "setup:silent": "node setup.js --silent",
+    "setup:verbose": "node setup.js --verbose",
+    "setup:help": "node setup.js --help",
+    "server": "tsx server/index.ts",
+    "server:dev": "tsx watch server/index.ts",
+    "server:test": "vitest run --config server/vitest.config.ts",
+    "server:test:watch": "vitest --config server/vitest.config.ts"
   },
   "dependencies": {
     "@google-cloud/storage": "^7.17.0",
@@ -28,10 +36,15 @@
     "@tauri-apps/plugin-fs": "^2.4.0",
     "@tauri-apps/plugin-sql": "^2.3.0",
     "@tauri-apps/plugin-updater": "^2.9.0",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.3",
     "@types/react-window": "^1.8.8",
     "bcryptjs": "^3.0.2",
     "better-sqlite3": "^12.2.0",
     "clsx": "^2.1.1",
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
     "googleapis": "^157.0.0",
     "lucide-react": "^0.525.0",
     "react": "^19.1.0",
@@ -41,6 +54,7 @@
     "react-window": "^1.8.11",
     "sqlite3": "^5.1.7",
     "tailwind-merge": "^3.3.1",
+    "tsx": "^4.20.6",
     "zustand": "^5.0.6"
   },
   "devDependencies": {

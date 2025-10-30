@@ -1,0 +1,144 @@
+###############################################################################
+# PRODUCTS API - TEST SUITE
+# Backend API Testing with REST Client (VS Code Extension)
+# 
+# Install: "REST Client" extension by Huachao Mao
+# Usage: Click "Send Request" above each request
+# 
+# Base URL: http://localhost:3001
+# Make sure server is running: npm run server:dev
+###############################################################################
+
+@baseUrl = http://localhost:3001
+@productId = 1
+
+### ============================================
+### HEALTH CHECK
+### ============================================
+
+### Test: Server Health Check
+GET {{baseUrl}}/health
+Accept: application/json
+
+### ============================================
+### GET ALL PRODUCTS
+### ============================================
+
+### Test: Get All Products (No filters)
+GET {{baseUrl}}/api/products
+Accept: application/json
+
+### Test: Get Products with Search
+GET {{baseUrl}}/api/products?search=steel
+Accept: application/json
+
+### Test: Get Products by Category
+GET {{baseUrl}}/api/products?category=steel
+Accept: application/json
+
+### Test: Get Active Products
+GET {{baseUrl}}/api/products?status=active
+Accept: application/json
+
+### Test: Get Inactive Products
+GET {{baseUrl}}/api/products?status=inactive
+Accept: application/json
+
+### Test: Get Products with Pagination
+GET {{baseUrl}}/api/products?limit=10&offset=0
+Accept: application/json
+
+### ============================================
+### GET SINGLE PRODUCT
+### ============================================
+
+### Test: Get Product by ID (Valid)
+GET {{baseUrl}}/api/products/{{productId}}
+Accept: application/json
+
+### Test: Get Product by ID (Non-existent)
+GET {{baseUrl}}/api/products/99999
+Accept: application/json
+
+### ============================================
+### CREATE PRODUCT
+### ============================================
+
+### Test: Create Product (Full details)
+POST {{baseUrl}}/api/products
+Content-Type: application/json
+
+{
+  "name": "Test Product",
+  "category": "test-category",
+  "unit_type": "kg",
+  "unit": "500",
+  "rate_per_unit": 100,
+  "current_stock": "1000",
+  "min_stock_alert": "100",
+  "track_inventory": 1,
+  "size": "Medium",
+  "grade": "A"
+}
+
+### Test: Create Product (Minimal)
+POST {{baseUrl}}/api/products
+Content-Type: application/json
+
+{
+  "name": "Test Product Minimal"
+}
+
+### Test: Create Product - VALIDATION ERROR (Empty name)
+POST {{baseUrl}}/api/products
+Content-Type: application/json
+
+{
+  "name": ""
+}
+
+### ============================================
+### UPDATE PRODUCT
+### ============================================
+
+### Test: Update Product (Full update)
+PUT {{baseUrl}}/api/products/{{productId}}
+Content-Type: application/json
+
+{
+  "name": "Updated Product",
+  "rate_per_unit": 150,
+  "current_stock": "2000"
+}
+
+### Test: Update Product (Mark as Inactive)
+PUT {{baseUrl}}/api/products/{{productId}}
+Content-Type: application/json
+
+{
+  "status": "inactive"
+}
+
+### ============================================
+### DELETE PRODUCT
+### ============================================
+
+### Test: Delete Product (Valid ID)
+DELETE {{baseUrl}}/api/products/{{productId}}
+Accept: application/json
+
+### Test: Delete Product - ERROR (Non-existent ID)
+DELETE {{baseUrl}}/api/products/99999
+Accept: application/json
+
+### ============================================
+### GET PRODUCT CATEGORIES
+### ============================================
+
+### Test: Get All Product Categories
+GET {{baseUrl}}/api/products/categories
+Accept: application/json
+
+###############################################################################
+# END OF PRODUCTS API TEST SUITE
+###############################################################################

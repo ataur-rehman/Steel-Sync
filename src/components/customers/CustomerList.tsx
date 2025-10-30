@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useDatabase } from '../../hooks/useDatabase';
+// FRONTEND: Using API layer instead of direct database access
+import { customersApi } from '../../services/api/customersApi';
 import { useDetailNavigation } from '../../hooks/useDetailNavigation';
 import { useDebounce } from '../../hooks/useDebounce';
 
-import type { Customer } from '../../types';
+import type { Customer } from '../../types/api';
 import { toast } from 'react-hot-toast';
 import { Plus, Edit, FileText, Trash2, Users, Search, ChevronLeft, ChevronRight, DollarSign } from 'lucide-react';
 import Modal from '../common/Modal';
@@ -15,7 +16,6 @@ import CustomerStatsDashboard from '../CustomerStatsDashboard';
 import FIFOPaymentForm from '../payments/FIFOPaymentForm';
 export default function CustomerList() {
   const { navigateToDetail } = useDetailNavigation();
-  const { db } = useDatabase();
 
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
@@ -65,25 +65,28 @@ export default function CustomerList() {
       // Calculate server-side parameters
       const offset = (currentPage - 1) * itemsPerPage;
 
-      const result = await db.getCustomersOptimized({
-        search: debouncedSearchQuery, // Server-side search
-        balanceFilter, // Server-side balance filtering
-        limit: itemsPerPage, // Load only current page
+      // FRONTEND: Call API instead of direct database access
+      const response = await customersApi.getCustomers({
+        search: debouncedSearchQuery,
+        balanceFilter: balanceFilter,
+        limit: itemsPerPage,
         offset: offset,
-        includeBalance: true,
-        includeStats: false,
         orderBy: sortBy,
         orderDirection: sortOrder.toUpperCase() as 'ASC' | 'DESC'
       });
 
-      const loadTime = performance.now() - startTime;
-      console.log(`⚡ Customer page loaded in ${loadTime.toFixed(2)}ms (${result.customers.length}/${result.total} customers) - Page: ${currentPage}`);
+      if (!response.success) {
+        throw new Error(response.message || 'Failed to fetch customers');
+      }
 
-      setCustomers(result.customers);
+      const loadTime = performance.now() - startTime;
+      console.log(`⚡ Customer page loaded in ${loadTime.toFixed(2)}ms (${response.data.length}/${response.total || 0} customers) - Page: ${currentPage}`);
+
+      setCustomers(response.data);
 
       // Update pagination info
-      if (result.total !== undefined) {
-        setTotalCustomers(result.total);
+      if (response.total !== undefined) {
+        setTotalCustomers(response.total);
       }
 
       // ENTERPRISE MONITORING: Track performance metrics
@@ -93,25 +96,14 @@ export default function CustomerList() {
 
     } catch (error) {
       console.error('❌ Failed to load customers:', error);
-      toast.error('Failed to load customers');
-
-      // ENTERPRISE RESILIENCE: Fallback to legacy method if optimized fails
-      try {
-        console.log('🔄 Attempting fallback customer loading...');
-        const fallbackData = await db.getCustomers();
-        setCustomers(fallbackData.slice(0, itemsPerPage)); // Apply pagination even to fallback
-        setTotalCustomers(fallbackData.length);
-        toast.success('Customers loaded (fallback mode)');
-      } catch (fallbackError) {
-        console.error('❌ Fallback customer loading also failed:', fallbackError);
-        setCustomers([]);
-        setTotalCustomers(0);
-      }
+      toast.error(error instanceof Error ? error.message : 'Failed to load customers');
+      setCustomers([]);
+      setTotalCustomers(0);
     } finally {
       setLoading(false);
       setSearchLoading(false);
     }
-  }, [db, currentPage, itemsPerPage, debouncedSearchQuery, balanceFilter, sortBy, sortOrder]);
+  }, [currentPage, itemsPerPage, debouncedSearchQuery, balanceFilter, sortBy, sortOrder]);
 
   // 🚀 OPTIMIZATION: Load customers only on dependency changes (server-side pagination)
   useEffect(() => {
@@ -152,15 +144,19 @@ export default function CustomerList() {
     setDeleteLoading(true);
     try {
       console.log(`🗑️ Attempting to delete customer: ${customerToDelete.name} (ID: ${customerToDelete.id})`);
-      await db.deleteCustomer(customerToDelete.id);
 
-      // Log activity
+      // FRONTEND: Call API instead of direct database access
+      const response = await customersApi.deleteCustomer(customerToDelete.id);
 
+      if (!response.success) {
+        throw new Error(response.message || 'Failed to delete customer');
+      }
 
       toast.success('Customer deleted successfully');
       setShowDeleteModal(false);
       setCustomerToDelete(null);
-      // Note: loadCustomers will be called automatically via real-time events
+      // Reload customers to reflect changes
+      await loadCustomers();
     } catch (error: any) {
       console.error('❌ Delete customer error:', error);
       const errorMessage = error.message || 'Failed to delete customer';
@@ -181,10 +177,14 @@ export default function CustomerList() {
     try {
       console.log(`🔥 PERMANENT DELETION: Attempting to permanently erase customer: ${customerToDelete.name} (ID: ${customerToDelete.id})`);
 
-      const result = await db.permanentlyEraseCustomer(customerToDelete.id, 'ERASE_ALL_DATA_PERMANENTLY');
+      // FRONTEND: Call API instead of direct database access
+      const response = await customersApi.permanentlyDeleteCustomer(customerToDelete.id);
 
-      const totalDeleted = Object.values(result.deletedRecords).reduce((sum, count) => sum + count, 0);
-      toast.success(`Customer "${customerToDelete.name}" permanently deleted. ${totalDeleted} records removed.`);
+      if (!response.success) {
+        throw new Error(response.message || 'Failed to permanently delete customer');
+      }
+
+      toast.success(`Customer "${customerToDelete.name}" permanently deleted.`);
       setShowDeleteModal(false);
       setCustomerToDelete(null);
       setShowPermanentDeleteConfirm(false);
@@ -560,7 +560,7 @@ export default function CustomerList() {
               ) : (
                 /* ENTERPRISE PERFORMANCE: Optimized rendering with key-based reconciliation */
                 paginatedCustomers.map((customer) => {
-                  const hasBalance = customer.total_balance > 0;
+                  const hasBalance = (customer.total_balance || 0) > 0;
                   const balanceStatus = hasBalance
                     ? { status: 'Outstanding', color: 'text-red-600 bg-red-100' }
                     : { status: 'Clear', color: 'text-green-600 bg-green-100' };
@@ -581,16 +581,16 @@ export default function CustomerList() {
                         </div>
                       </td>
                       <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">
-                        {customer.phone}
+                        {customer.phone || '-'}
                       </td>
                       <td className="px-4 py-4 text-sm text-gray-900">
-                        <div className="truncate max-w-64" title={customer.address}>
-                          {customer.address}
+                        <div className="truncate max-w-64" title={customer.address || ''}>
+                          {customer.address || '-'}
                         </div>
                       </td>
                       <td className="px-4 py-4 whitespace-nowrap text-sm">
                         <span className={hasBalance ? 'text-red-600 font-semibold' : 'text-gray-700'}>
-                          {formatCurrency(customer.total_balance)}
+                          {formatCurrency(customer.total_balance || 0)}
                         </span>
                       </td>
                       <td className="px-4 py-4">
@@ -772,7 +772,7 @@ export default function CustomerList() {
           customerId={selectedPaymentCustomer.id}
           customerName={selectedPaymentCustomer.name}
           customerBalance={selectedPaymentCustomer.total_balance || 0}
-          customerPhone={selectedPaymentCustomer.phone}
+          customerPhone={selectedPaymentCustomer.phone || ''}
           isOpen={showFIFOPayment}
           onClose={() => {
             setShowFIFOPayment(false);
